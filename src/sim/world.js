@@ -14,7 +14,7 @@ export function makeWorld(seed) {
   for (const s of STACKS) col(s.x, s.z, s.x, s.z, s.r, s.top);
   const rot2 = (h, lx, lz) => [h.x + lx * Math.cos(h.rot) + lz * Math.sin(h.rot), h.z - lx * Math.sin(h.rot) + lz * Math.cos(h.rot)];
   const wall = (h, ax, az, bx, bz, rad, ht) => { const a = rot2(h, ax, az), b = rot2(h, bx, bz); col(a[0], a[1], b[0], b[1], rad, heightAt(h.x, h.z) + ht); };
-  for (const h of HOUSES) { const w = h.w / 2, d = h.d / 2; wall(h, -w, -d, w, -d, .3, 2.6); wall(h, -w, -d, -w, d, .3, 2.6); wall(h, w, -d, w, d, .3, 2.6); wall(h, -w, d, -1.1, d, .3, 2.6); wall(h, 1.1, d, w, d, .3, 2.6); }
+  for (const h of HOUSES) { const w = h.w / 2, d = h.d / 2; wall(h, -w, -d, w, -d, .3, 2.6); wall(h, -w, -d, -w, d, .3, 2.6); wall(h, w, -d, w, d, .3, 2.6); wall(h, -w, d, -1.7, d, .3, 2.6); wall(h, 1.7, d, w, d, .3, 2.6); }
   for (const h of HULLS) { const L = h.len / 2, W = h.wid / 2; for (const s of [-1, 1]) { wall(h, -L * .72, s * W * .78, -L * .1, s * W, .5, 4); wall(h, L * .22, s * W * .96, L * .72, s * W * .62, .5, 4); } }
   col(SLIP.x - 1.6, SLIP.z - 1.8, SLIP.x + 1.6, SLIP.z - 1.8, .01, -99); // placeholder keeps ids steady
   const put = (type, x, z, extra) => { const n = { id: nodes.length, type, x, z, y: heightAt(x, z), rot: r() * 6.283, s: r.range(.85, 1.2), ...extra }; nodes.push(n); if (type === 'tree') col(x, z, x, z, .38, n.y + 9); if (type === 'palm') col(x, z, x, z, .3, n.y + 9); return n; };
@@ -40,7 +40,7 @@ export function makeWorld(seed) {
   scatter('jelly', 13, cx, cz, 40, -9, -4, 4); scatter('sponge', 14, cx, cz, 40, -9, -4, 4); scatter('fish', 6, cx, cz, 42, -9, -4, 6); scatter('mussel', 8, cx, cz, 44, -9, -4, 5);
   scatter('nest', 9, gx, gz, 20, 5.5, 12, 3); { const y = [gx + 3, gz + 4]; put('chest', ...y); }
   // drowned village: pins sit in the doorways, crates inside
-  HOUSES.forEach((h, i) => { const d = h.d / 2; for (const s of i < 3 ? [-1.5, 1.5] : [1.5]) put('bronze', ...rot2(h, s, d - .55)); if (i % 2 === 0) put('crate', ...rot2(h, -h.w / 2 + 1.4, -d + 1.4)); });
+  HOUSES.forEach((h, i) => { const d = h.d / 2; for (const s of i < 3 ? [-2.3, 2.3] : [2.3]) put('bronze', ...rot2(h, s, d + .75)); if (i % 2 === 0) put('crate', ...rot2(h, -h.w / 2 + 1.4, -d + 1.4)); });
   scatter('scrap', 5, vx, vz, 40, -10, -7, 7); scatter('mussel', 7, vx, vz, 42, -10, -7, 6); scatter('jelly', 4, vx, vz, 40, -10, -7, 8);
   // ship graveyard
   HULLS.forEach((h, i) => { put('cloth', ...rot2(h, -h.len * .18, h.wid * .12)); if (i < 3) { put('cloth', ...rot2(h, h.len * .2, -h.wid * .1)); put('spar', ...rot2(h, h.len * .02, h.wid * .02)); } put('crate', ...rot2(h, h.len * .3, h.wid * .05)); put('hulk', ...rot2(h, -h.len * .36, 0)); put('hulk', ...rot2(h, 0, h.wid * .85)); });

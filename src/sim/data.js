@@ -80,7 +80,7 @@ export const STRUCTS = {
 };
 
 export const BOAT = {
-  planks: { name: 'Patch the hull', cost: { timber: 10, resin: 6 }, where: 'Fell pines in Leanwood.' },
+  planks: { name: 'Patch the hull', cost: { timber: 12, resin: 8, iron: 4 }, where: 'Pines from Leanwood, and iron for nails.' },
   pins: { name: 'Pin the keel', cost: { bronze: 5 }, where: 'The Drowned Village, to the east, had bronze doors.' },
   mast: { name: 'Step the mast', cost: { spar: 1 }, where: 'The Ship Graveyard, south-west. Bring an iron axe.' },
   sail: { name: 'Bend the sail', cost: { cloth: 4, cord: 4 }, where: 'Sailcloth hangs in the Ship Graveyard.' },

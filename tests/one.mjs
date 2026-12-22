@@ -1,0 +1,3 @@
+import { play } from './bot.mjs'; const [, , style = 'average', seed = 1, v] = process.argv; const t0 = Date.now();
+const r = play(+seed, style, { maxDay: 14, onEvent: (e, g) => { if (v && ['craft', 'build', 'dead', 'fit', 'swept', 'wake', 'place', 'bell'].includes(e.type)) console.log(`d${g.day} ${g.clock.toFixed(1)} ${(g.s.stats.play / 60).toFixed(0)}m`, e.type, e.id || e.kind || e.why || e.k || e.q?.id || '', JSON.stringify(e.type === 'dead' ? [g.lastDeath.why, g.lastDeath.shore, g.lastDeath.y] : '')); } });
+delete r.g; delete r.b; console.log(JSON.stringify(r)); console.log('ms', Date.now() - t0);

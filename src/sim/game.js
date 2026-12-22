@@ -16,7 +16,7 @@ export class Game {
     this.s = {
       v: 1, seed, mode: opts.mode || 'castaway', t: 8, phase: 'play', rs: seed * 31 + 7,
       p: { x: SPAWN.x, z: SPAWN.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: 0, health: 70, food: 60, water: 55, warmth: 62, stamina: 100, breath: 100, wet: .8 },
-      inv: {}, sips: 0, held: '', torch: 0, structs: [], sid: 1, taken: {}, packs: [], pages: [], visited: ['cove'], seen: {}, boat: {}, beacon: 0, goal: 0, claw: 160,
+      inv: {}, sips: 0, held: '', torch: 0, structs: [], sid: 1, taken: {}, packs: [], pages: [], visited: ['cove'], seen: {}, boat: {}, boatIn: {}, beacon: 0, goal: 0, claw: 160,
       stats: { play: 0, deaths: 0, crabs: 0, gathered: 0, cooked: 0, swum: 0, walked: 0, deepest: 0, slept: 0, swept: 0 }, flags: {}, bed: null, sail: null, cause: '',
     };
     this.boot(); this.s.p.y = heightAt(SPAWN.x, SPAWN.z);
@@ -33,10 +33,10 @@ export class Game {
   drain() { const e = this.events; this.events = []; return e; }
 
   // --- readings -------------------------------------------------------------
-  get sea() { return seaAt(this.s.seed, this.s.t); }
+  get sea() { if (this._t !== this.s.t) { this._t = this.s.t; this._w = weatherAt(this.s.seed, this._t); this._s = moonTide(this._t) + (this._w.type === 'storm' ? 1.1 * this._w.k : 0); } return this._s; }
   get day() { return dayOf(this.s.t); }
   get clock() { return clockOf(this.s.t); }
-  get weather() { return weatherAt(this.s.seed, this.s.t); }
+  get weather() { this.sea; return this._w; }
   get rising() { return moonTide(this.s.t + .1) > moonTide(this.s.t); }
   has(id, n = 1) { return (this.s.inv[id] || 0) >= n; }
   count(id) { return this.s.inv[id] || 0; }
@@ -169,8 +169,14 @@ export class Game {
   // --- boat ----------------------------------------------------------------
   get boatReady() { return Object.keys(BOAT).every(k => this.s.boat[k]); }
   get afloat() { return this.sea > SLIP.y + .9; }
-  fitCheck(k) { return this.s.boat[k] ? 'Done' : !this.canPay(BOAT[k].cost) ? 'Missing' : ''; }
-  fit(k) { if (this.fitCheck(k)) return false; this.pay(BOAT[k].cost); this.s.boat[k] = true; this.ev('fit', { k }); if (this.boatReady) this.say(isKing(this.day) ? 'She is ready. The big tide comes tonight.' : `She is ready. The next big tide is the night of day ${nextKing(this.day)}.`, 'good'); return true; }
+  // Parts take materials a little at a time, so nobody has to carry a whole hull up the hill.
+  boatNeed(k) { const o = {}, d = this.s.boatIn[k] || {}; for (const [i, n] of Object.entries(BOAT[k].cost)) if (n > (d[i] || 0)) o[i] = n - (d[i] || 0); return o; }
+  fitCheck(k) { return this.s.boat[k] ? 'Done' : Object.keys(this.boatNeed(k)).some(i => this.has(i)) ? '' : 'Missing'; }
+  fit(k) {
+    if (this.fitCheck(k)) return false; const need = this.boatNeed(k), d = this.s.boatIn[k] ||= {}; for (const i in need) { const n = Math.min(need[i], this.count(i)); if (n > 0) { this.take(i, n); d[i] = (d[i] || 0) + n; } }
+    const done = !Object.keys(this.boatNeed(k)).length; if (done) this.s.boat[k] = true; this.ev('fit', { k, done });
+    if (done && this.boatReady) this.say(isKing(this.day) ? 'She is ready. The big tide comes tonight.' : `She is ready. The next big tide is the night of day ${nextKing(this.day)}.`, 'good'); return true;
+  }
   castOff() { if (!this.boatReady || !this.afloat) return false; this.s.phase = 'sail'; this.s.sail = { x: SLIP.x, z: SLIP.z + 4, a: 0, v: 1, hp: 100, t: 0 }; this.crabs = []; this.ev('castoff'); return true; }
   stepSail(dt, inp) {
     const b = this.s.sail, p = this.s.p; b.t += dt; const turn = clamp(inp.mx, -1, 1);
@@ -183,7 +189,7 @@ export class Game {
     p.x = b.x; p.z = b.z; p.y = sea + .5; p.vx = p.vz = p.vy = 0; p.warmth = Math.max(35, p.warmth);
     if (hyp(b.x, b.z) > 340) { this.s.phase = 'won'; this.s.stats.wonDay = this.day; this.ev('won'); return; }
     if (b.hp <= 0) { // never the end of the run: she washes back up with the hull holed
-      this.s.phase = 'play'; this.s.sail = null; delete this.s.boat.planks; delete this.s.boat.stores; this.say('The reef holed her. The tide carries you both back up the hill. She needs a new hull and stores.', 'bad'); this.ev('wrecked'); Object.assign(p, { x: SLIP.x + 5, z: SLIP.z - 6, y: heightAt(SLIP.x + 5, SLIP.z - 6), health: Math.max(30, p.health - 20) }); this.skip(((31 - this.clock) % 24) || 24); }
+      this.s.phase = 'play'; this.s.sail = null; delete this.s.boat.planks; delete this.s.boat.stores; this.s.boatIn.planks = { timber: 8, resin: 5, iron: 4 }; this.s.boatIn.stores = { dried: 3 }; this.say('The reef holed her. The tide carries you both back up the hill. She needs patching and fresh stores.', 'bad'); this.ev('wrecked'); Object.assign(p, { x: SLIP.x + 5, z: SLIP.z - 6, y: heightAt(SLIP.x + 5, SLIP.z - 6), health: Math.max(30, p.health - 20) }); this.skip(((31 - this.clock) % 24) || 24); }
   }
 
   // --- time ----------------------------------------------------------------
@@ -272,7 +278,7 @@ export class Game {
   stepCrabs(dt) {
     const p = this.s.p, sea = this.sea, w = this.weather, night = isNight(this.s.t), fog = w.type === 'fog' && w.k > .5, active = night || fog, reach = this.crabReach();
     this.spawnT -= dt; if (this.spawnT <= 0) { this.spawnT = 3.5; const d = dayOf(this.s.t - 8), king = isKing(d) && night, max = king ? 6 : fog && !night ? 2 : [0, 1, 2, 3, 3, 4, 4][Math.min(6, d)] || 4; if (active && this.crabs.length < max && p.y - sea < reach + 7 && !this.isSwim && this.r() < (d === 1 ? .35 : .6)) this.spawnCrab(26, 52); }
-    for (let i = this.crabs.length - 1; i >= 0; i--) { const c = this.crabs[i], dx = p.x - c.x, dz = p.z - c.z, d = hyp(dx, dz); c.t -= dt; c.cd -= dt; c.flash = Math.max(0, (c.flash || 0) - dt);
+    const all = this.crabs; for (let i = all.length - 1; i >= 0; i--) { if (this.crabs !== all) return; /* a death cleared the shore */ const c = all[i], dx = p.x - c.x, dz = p.z - c.z, d = hyp(dx, dz); c.t -= dt; c.cd -= dt; c.flash = Math.max(0, (c.flash || 0) - dt);
       if (c.hp <= 0) { this.crabs.splice(i, 1); this.s.stats.crabs++; this.ev('crabdead', { x: c.x, z: c.z, y: c.y }); this.give('raw', c.big ? 3 : 2); this.give('shell', 1); continue; }
       if (d > 85 || (!active && d > 24) || (!active && c.y < sea - 1)) { this.crabs.splice(i, 1); continue; }
       const high = p.y - sea > reach, fire = this.fireNear(c.x, c.z, 7.5), torch = this.s.held === 'torch' && this.s.torch > 0, hut = this.shelterNear(p.x, p.z, 2.2)?.kind === 'hut';
@@ -288,6 +294,7 @@ export class Game {
       if (l > .2 && sp) { const sx = ex / l * sp * dt, sz = ez / l * sp * dt; let ux = c.x + sx, uz = c.z + sz; const h = heightAt(ux, uz); if ((h - sea > reach && h > c.y) || slopeAt(ux, uz) > 1.6 || (h < sea - 3.5 && h < c.y)) { c.t = 0; } else { for (const k of colsNear(this.world, ux, uz)) { const q = segDist(k, ux, uz); if (k.top > h + .3 && q < k.r + .5) { const vx = ux - (k.x1 + k.x2) / 2, vz = uz - (k.z1 + k.z2) / 2, m = hyp(vx, vz) || 1; ux += vx / m * (k.r + .5 - q) + -vz / m * sp * dt * .8; uz += vz / m * (k.r + .5 - q) + vx / m * sp * dt * .8; } } for (const q of this.s.structs) if (q.kind === 'stakes' && hyp(q.x - ux, q.z - uz) < 1.7) { ux = c.x - sx * 3; uz = c.z - sz * 3; if (!c.sk || c.sk <= 0) { c.hp -= 9; c.sk = 1; c.flash = .15; q.hp -= 6; this.ev('stake'); if (q.hp <= 0) { this.s.structs.splice(this.s.structs.indexOf(q), 1); this.say('A stake fence broke.', 'warn'); } } break; } c.x = ux; c.z = uz; c.mv = sp; } c.yaw = Math.atan2(ex, ez); }
       c.sk = (c.sk || 0) - dt; for (const o of this.crabs) if (o !== c) { const a = c.x - o.x, b = c.z - o.z, m = hyp(a, b); if (m < 1.3 && m > .01) { c.x += a / m * dt * 2; c.z += b / m * dt * 2; } } c.y = heightAt(c.x, c.z);
     }
+    if (this.crabs !== all) return;
     // Old Claw keeps the Bell Deep
     const K = this.claw; if (this.s.claw > 0) { const dx = p.x - K.x, dz = p.z - K.z, d = hyp(dx, dz), hd = hyp(p.x - 26, p.z + 284); K.cd -= dt; K.flash = Math.max(0, (K.flash || 0) - dt); K.mv = 0; if (hd < 75) {
       if (K.st === 'idle' && d < (this.sprinting ? 20 : 11) && hd < 44 && !this.isSwim) { K.st = 'hunt'; this.ev('claw'); this.say('Old Claw has noticed you.', 'bad'); } if (K.st === 'hunt' && (hd > 50 || d > 40)) K.st = 'idle';

@@ -1,0 +1,3 @@
+import { Game } from '../src/sim/game.js'; import { Bot } from './bot.mjs';
+const [, , style, seed, d0, d1] = process.argv; const g = new Game({ seed: +seed }), b = new Bot(g, style, +seed); let last = -9;
+while (g.day < +d1 && g.s.phase === 'play') { b.step(.1); g.drain(); if (g.day >= +d0 && g.s.t - last > 1) { last = g.s.t; const p = g.s.p; console.log(g.day, g.clock.toFixed(1), 'pos', p.x.toFixed(0), p.z.toFixed(0), p.y.toFixed(1), 'sea', g.sea.toFixed(1), 'f/w/T/h', p.food | 0, p.water | 0, p.warmth | 0, p.health | 0, 'job', b.job ? [b.job.x | 0, b.job.z | 0, !!b.job.home] : '-', 'dith', b.dith.toFixed(1), JSON.stringify(b.shortages()), 'load', g.load | 0, JSON.stringify(g.s.structs.map(q => q.kind + (q.fuel | 0)))); } }
