@@ -7,7 +7,7 @@ const canvas = document.getElementById('c');
 
 class App {
   constructor() {
-    this.set = { vol: 70, mute: false, sens: 50, quality: 'auto', bob: true, bright: 50, fov: 72, ...get(SET, {}) }; if (!this.set.v) { this.set.v = 2; if (this.set.quality === 'high' || this.set.quality === 'low') this.set.quality = 'auto'; } // these were only ever the defaults for most people if (Q.get('q')) this.set.quality = Q.get('q'); if (Q.has('mute')) this.set.mute = true;
+    this.set = { vol: 70, mute: false, sens: 50, quality: 'auto', bob: true, bright: 50, fov: 72, ...get(SET, {}) }; if (!this.set.v) { this.set.v = 2; if (this.set.quality === (matchMedia('(pointer:coarse)').matches ? 'low' : 'high')) this.set.quality = 'auto'; } // the old default; a choice made by hand is kept if (Q.get('q')) this.set.quality = Q.get('q'); if (Q.has('mute')) this.set.mute = true;
     this.touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches || Q.has('touch'); this.keys = {}; this.inp = NOINPUT(); this.look = [0, 0]; this.state = 'title'; this.snd = new Sound(); this.snd.mute = this.set.mute; this.snd.vol = this.set.vol / 100; this.hurt = 0; this.saveT = 0; this.slow = 0;
     this.hud = new Hud(document.getElementById('ui'), this); this.view = new View(canvas, this.set.quality); this.view.fov = this.set.fov; this.titleGame(); this.bind(); this.title(); this.last = performance.now(); requestAnimationFrame(t => this.frame(t)); if (sessionStorage.getItem('tide-island:resume')) { sessionStorage.removeItem('tide-island:resume'); if (get(KEY)) this.begin(Game.load(get(KEY))); }
   }

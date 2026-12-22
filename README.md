@@ -77,16 +77,16 @@ The browser check expects Playwright's Chromium on Windows.
 
 | Style | Reached the ending | Shortest / middle / longest | Never died |
 |---|---|---|---|
-| Careful | 12 of 12 | 41 / 55 / 77 min | 12 of 12 |
-| Average | 12 of 12 | 41 / 51 / 110 min | 7 of 12 |
-| Average, never goes to the Held Harbour | 12 of 12 | 33 / 48 / 105 min | 7 of 12 |
-| Average, rings every bell it can | 12 of 12 | 43 / 63 / 79 min | 6 of 12 |
-| Expert | 12 of 12 | 36 / 46 / 80 min | 7 of 12 |
-| Expert, rings bells on the deep days | 12 of 12 | 37 / 48 / 89 min | 7 of 12 |
-| Collects everything: four bells, brace, lens, lit lighthouse, harbour | 12 of 12 | 48 / 62 / 131 min | 6 of 12 |
-| Fights everything, never sleeps | 12 of 12 | 53 / 68 / 74 min | 1 of 12 |
-| Careless | 12 of 12 | 46 / 53 / 65 min | 2 of 12 |
-| Reckless | 12 of 12 | 56 / 67 / 82 min | 0 of 12 |
+| Careful | 12 of 12 | 40 / 55 / 58 min | 12 of 12 |
+| Average | 12 of 12 | 38 / 51 / 74 min | 10 of 12 |
+| Average, never goes to the Held Harbour | 12 of 12 | 33 / 40 / 68 min | 8 of 12 |
+| Average, rings every bell it can | 12 of 12 | 43 / 52 / 73 min | 11 of 12 |
+| Expert | 12 of 12 | 36 / 44 / 53 min | 10 of 12 |
+| Expert, rings bells on the deep days | 12 of 12 | 37 / 45 / 52 min | 10 of 12 |
+| Collects everything: four bells, brace, lens, lit lighthouse, harbour | 12 of 12 | 48 / 60 / 74 min | 8 of 12 |
+| Fights everything, never sleeps | 12 of 12 | 59 / 63 / 72 min | 3 of 12 |
+| Careless | 12 of 12 | 47 / 52 / 58 min | 6 of 12 |
+| Reckless | 12 of 12 | 59 / 67 / 88 min | 0 of 12 |
 | Hides uphill | 0 of 12 | | 0 of 12 |
 | Does nothing | 0 of 12 | | 0 of 12 |
 
@@ -94,32 +94,33 @@ The browser check expects Playwright's Chromium on Windows.
 
 | Style | Before | Now | Longest wait on your feet |
 |---|---|---|---|
-| Careful | 22% | 9% | 282 s, now 38 s |
-| Average | 27% | 8% | 279 s, now 28 s |
-| Expert | 23% | 11% | 282 s, now 28 s |
-| Careless | 34% | 12% | 678 s, now 111 s |
+| Careful | 22% | 11% | 282 s, now 69 s |
+| Average | 27% | 13% | 279 s, now 71 s |
+| Expert | 23% | 13% | 282 s, now 69 s |
+| Careless | 34% | 14% | 678 s, now 111 s |
 
-- In One life: careful 12 of 12 finished, average 7 of 12, average with bells 6 of 12, careless 2 of 12.
+- In One life: careful 12 of 12 finished, average 10 of 12, average with bells 11 of 12, careless 6 of 12.
+- Every death was traced to its cause. Three were unfair and are fixed: a lean-to did not always cover the person asleep in it, so a storm night could kill in bed; crabs could gather unseen at the feet of someone sitting just out of reach; and nearly every crab was a big one by the later big tides. Cold now wakes you while you can still act. Part of the improvement also comes from fixing a scripted player that stood in the rain all night. The deaths left come from ignoring the cold, staying near Old Claw, or waiting for the boat with no fire.
 - Whole games with every extra were played in a real browser, one freeing the whale and one emptying the harbour, by a scripted player under the normal rules: all four bells, the whalebone brace, the lens and the lit lighthouse, then the voyage in real time and the full ending. The harbour part was also played at normal speed, from the walk out to the swim home.
 - A swimmer was floated over 1,104 spots around the harbour, with the gate shut, freed and open, and walked home after the tide fell. This found one real trap behind the gate, now closed.
 - A save from the version before the Held Harbour loads, keeps its own tide calendar, and was played to the end both ways.
-- Ringing bells is a trade, not an upgrade: those players died more often and did not finish sooner.
+- Ringing bells is a trade, not an upgrade: those players did not finish sooner.
 - Every bell, whale rib and the lens can be reached from the boat hill and back within one low tide.
 - About 600 starting spots across three sets were walked home by real movement. The path-finder gave up on three, and the player could walk out of each of those by hand.
 - A real browser with real keys, clicks and touches: gathering, crafting, building, cooking, menus, pause, mute, picture quality, reload and saves, death, a lost graphics context, sitting out a tide, picking through wrack, climbing the rope, ringing a bell, lighting the beacon, sailing, the ending, and phone sizes 375x812 and 812x375.
 - A second AI tester played days 4 and 5 cold. It found a screen that stayed dark after getting up early from a rest, sheets of false foam on flat ground, and silent warnings for cold and for fires in a storm. All are fixed. It read about the bells but never rang one, and it did not reach the voyage.
 - An AI tester played the first day cold. Its report led to the glints on things you can pick up, labels on the tide chart and a clearer mussel goal, among other fixes.
-- About 25 to 35 frames a second at High, 1280x720, on integrated Intel graphics while the computer was busy.
+- Frame rate in real play at the Auto picture setting, on integrated Intel graphics while the computer was busy: 42 to 53 frames a second on average in a 1920x1080 window, drawn at about three quarters of full size, and 49 to 61 at 1280x720, drawn at full size. About one frame in twenty was slower, near 20 to 40 a second. The version before drew the same views at 16 to 22 a second at 1080p. An RTX 2060 can draw them at 130 or more at full 1080p. Pictures before and after were compared side by side in ten views.
 
-**Not tested:** a real phone, Safari or Firefox, the sound by ear, a strong graphics card, and how hard or how long it feels to a person. Scripted players are faster and more patient than people, so the one-to-two-hour figure is an estimate.
+**Not tested:** a real phone, Safari or Firefox, the sound by ear, and how hard or how long it feels to a person. Scripted players are faster and more patient than people, so the one-to-two-hour figure is an estimate.
 
 ## Known limits
 
 - It is a small island drawn with simple shapes. The animals are crabs, fish, gulls and two whales.
 - Starting takes a few seconds while the graphics are prepared, longer on a busy or older computer.
 - One save at a time, kept in one browser. Clearing browser data deletes it.
-- Integrated graphics may need Medium or Low picture quality. The game lowers its own resolution if it runs slowly.
-- One life is hard. Most careless scripted players died in the first storm or the day after it.
+- On integrated graphics the Auto setting draws a large window a little softer to keep it smooth. Low, Medium and High can be chosen by hand.
+- One life is hard. Half of the careless scripted players died, most of them on cold nights around the first storms.
 
 ## The story
 
