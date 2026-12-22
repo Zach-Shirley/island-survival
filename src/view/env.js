@@ -23,7 +23,7 @@ export function mat(params = {}, hooks = {}) {
   const { std, ...p } = params, m = std ? new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0, ...p }) : new THREE.MeshLambertMaterial(p);
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, hooks.uniforms || {});
-    const ex = hooks.decl || '';
+    const ex = hooks.decl || ''; if (!hooks.norm && p.side === THREE.DoubleSide && p.vertexColors) hooks.norm = 'if(!gl_FrontFacing) normal=-normal;';
     sh.vertexShader = 'varying vec3 vWP;\n' + GLSL + (hooks.vdecl || '') + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (hooks.vert || '')).replace('#include <project_vertex>', `#include <project_vertex>\n vec4 wp_=vec4(transformed,1.);\n#ifdef USE_INSTANCING\n wp_=instanceMatrix*wp_;\n#endif\n vWP=(modelMatrix*wp_).xyz;`);
     if (hooks.normal) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + hooks.normal);
     let f = 'varying vec3 vWP;\n' + GLSL + ex + '\n' + sh.fragmentShader; const add = (k, c) => { if (c) f = f.replace(`#include <${k}>`, `#include <${k}>\n${c}`); };
@@ -46,9 +46,9 @@ export function makeTextures() {
 const PAL = { // zenith, horizon, sun glow, light colour, light strength, ambient sky, ambient ground, ambient strength
   night: ['#0a1430', '#1d3150', '#0a1a30', '#8fb0e8', .75, '#3a5688', '#1c2433', 1.15],
   king: ['#1a0710', '#5a1a1c', '#40100c', '#ff8a6a', .95, '#7a3440', '#2a1418', 1.2],
-  dawn: ['#3b5078', '#eda27a', '#ff8a50', '#ffb488', 1.7, '#8d98b8', '#6a5548', 1.2],
-  day: ['#2f7cba', '#c5dfe2', '#ffe9b8', '#fff0d6', 3.0, '#a8cbe6', '#8a7a5c', 1.5],
-  dusk: ['#3c2650', '#e2603a', '#ff5a26', '#ff8a55', 1.9, '#93708c', '#5c3f3a', 1.15],
+  dawn: ['#3b5078', '#eda27a', '#ff8a50', '#ffb488', 2.3, '#8d98b8', '#6a5548', 1.2],
+  day: ['#2f7cba', '#c5dfe2', '#ffe9b8', '#ffe9c4', 4.1, '#9cc4e6', '#7a6248', 1.12],
+  dusk: ['#3c2650', '#e2603a', '#ff5a26', '#ff8a55', 2.8, '#93708c', '#5c3f3a', 1.15],
 }; for (const k in PAL) PAL[k] = PAL[k].map(v => typeof v === 'string' ? C(v) : v);
 const cur = PAL.day.map(v => v.isColor ? v.clone() : v), tmp = C('#000'), GREY = C('#7f8b92'), STORM = C('#3d454d'), HEAT = C('#f3d9a0');
 const mixP = (out, a, b, t) => { for (let i = 0; i < 8; i++) if (a[i].isColor) out[i].copy(a[i]).lerp(b[i], t); else out[i] = lerp(a[i], b[i], t); };
@@ -61,7 +61,7 @@ export class Env {
       float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       void main(){ vec3 d=normalize(vD); vec3 c=skyCol(d); if(uUnder>.5){ gl_FragColor=vec4(uUnderCol*(1.+.6*d.y),1.); return; }
         float night=1.-uDay; vec2 cp=d.xz/(d.y+.13);
-        vec2 sp=d.xz/(1.+d.y)*90.; vec2 ip=floor(sp); float st=h21(ip); vec2 o=vec2(h21(ip+3.),h21(ip+7.))*.6+.2; float tw=.7+.3*sin(uT*2.+st*90.); c+=vec3(.8,.88,1.)*step(.93,st)*smoothstep(.16,.0,length(fract(sp)-o))*night*smoothstep(.02,.3,d.y)*tw*(1.-uCloud)*1.3;
+        vec2 sp=d.xz/(1.+d.y)*90.; vec2 ip=floor(sp); float st=h21(ip); vec2 o=vec2(h21(ip+3.),h21(ip+7.))*.6+.2; float tw=.7+.3*sin(uT*2.+st*90.); c+=vec3(.8,.88,1.)*step(.955,st)*smoothstep(.09,.0,length(fract(sp)-o))*night*smoothstep(.02,.3,d.y)*tw*(1.-uCloud)*1.3;
         float md=acos(clamp(dot(d,uMoonDir),-1.,1.)); float disc=smoothstep(uMoonR,uMoonR*.965,md); if(disc>0.){ vec3 t=normalize(cross(uMoonDir,vec3(0.,1.,0.))), b=cross(t,uMoonDir); vec2 q=vec2(dot(d,t),dot(d,b))/uMoonR; float cr=nz(q*.16+.3).r*.65+nz(q*.4+.1).g*.35; float lim=sqrt(max(0.,1.-dot(q,q))); c=mix(c,uMoonCol*(.42+cr*1.15)*(.62+.38*lim)*1.25,disc*smoothstep(-.03,.05,d.y)*(night*.9+.1)); }
         float sd=dot(d,uSunDir); c+=uSunCol*smoothstep(.99955,.9998,sd)*3.*uDay*(1.-uCloud*.7);
         if(d.y>0.){ float n=nz(cp*.045+uT*.0011).r*.62+nz(cp*.13+uT*.002).g*.28+nz(cp*.5).b*.1; float cv=smoothstep(.70-uCloud*.42,.93-uCloud*.36,n); float lit=clamp(n-nz(cp*.045+uT*.0011+uSunDir.xz*.02).r*.7,0.,1.); vec3 cc=mix(uHor,vec3(1.)*dot(uHor,vec3(.34)),.3)*(.82+lit*.8)+uGlow*pow(max(sd,0.),8.)*.6; c=mix(c,cc,cv*smoothstep(0.,.22,d.y)*.88); }
