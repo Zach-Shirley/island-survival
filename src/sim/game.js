@@ -198,7 +198,7 @@ export class Game {
     const s = this.s, sea = this.sea, w = this.weather;
     for (let i = s.structs.length - 1; i >= 0; i--) { const q = s.structs[i], S = STRUCTS[q.kind], dep = sea - q.y;
       if (dep > S.flood && q.kind !== 'trap') { if (q.kind === 'fire') { if (q.fuel > 0) { q.fuel = 0; this.say('The sea put out your fire.', 'bad'); } if (dep < 1.6) continue; } s.structs.splice(i, 1); s.stats.swept++; if (s.bed === q.id) s.bed = null; this.ev('swept', { kind: q.kind }); this.say(`The sea took your ${S.name.toLowerCase()}.`, 'bad'); continue; }
-      if (q.kind === 'fire' && q.fuel > 0) { const cov = this.shelterNear(q.x, q.z, 4.5); let k = 1; if (!cov) { if (w.type === 'rain') k += 1.2 * w.k; if (w.type === 'storm') k += 5 * w.k; } q.fuel -= h * k; if (q.fuel <= 0) { q.fuel = 0; this.ev('fireout', { q }); } }
+      if (q.kind === 'fire' && q.fuel > 0) { const cov = this.shelterNear(q.x, q.z, 4.5); let k = 1; if (!cov) { if (w.type === 'rain') k += 1.2 * w.k; if (w.type === 'storm') k += 5 * w.k; } const f0 = q.fuel; q.fuel -= h * k; if (f0 > 1.2 && q.fuel <= 1.2 && !this.sleep && hyp(q.x - this.s.p.x, q.z - this.s.p.z) < 25) this.say('Your fire is burning low.', 'warn'); if (q.fuel <= 0) { q.fuel = 0; this.ev('fireout', { q }); } }
       if (q.kind === 'catcher') q.water = Math.min(8, q.water + h * (.16 + (w.type === 'rain' ? 2.2 : w.type === 'storm' ? 3 : 0) * w.k));
       if (q.kind === 'rack' && q.raw) { q.prog += h / 9 * (w.type === 'heat' ? 1 + .9 * w.k : w.type === 'rain' || w.type === 'storm' ? 1 - w.k : 1); if (q.prog >= 1) { q.done += q.raw; q.raw = 0; q.prog = 0; this.ev('dried'); } }
       if (q.kind === 'trap' && dep > .4) q.soak += h;
@@ -206,15 +206,15 @@ export class Game {
   }
   skip(hours) { for (let q = 0; q < hours; q += .25) { this.s.t += .25; this.worldTick(.25); } this.crabs = []; this.lastSea = this.sea; }
   startRest(mode) { // 'dawn' or a number of hours
-    const p = this.s.p, sh = this.shelterNear(p.x, p.z, 4.5); if (!sh || this.swimming) return false; let h = mode === 'dawn' ? ((30 - this.clock) % 24) || 24 : mode; if (mode === 'dawn' && h > 14) return false; if (this.crabs.some(c => hyp(c.x - p.x, c.z - p.z) < 14)) { this.say('Not with crabs this close.', 'warn'); return false; }
+    const p = this.s.p, sh = this.shelterNear(p.x, p.z, 4.5) || mode !== 'dawn' && this.fireNear(p.x, p.z, 4.5); if (!sh || this.swimming) return false; let h = mode === 'dawn' ? ((30 - this.clock) % 24) || 24 : mode; if (mode === 'dawn' && h > 14) return false; if (this.crabs.some(c => hyp(c.x - p.x, c.z - p.z) < 14)) { this.say('Not with crabs this close.', 'warn'); return false; }
     this.sleep = { left: h, sh, dawn: mode === 'dawn' }; this.ev('sleep', { h }); return true;
   }
   wake(why) { if (!this.sleep) return; this.sleep = null; this.ev('wake', { why }); if (why) this.say(why, 'warn'); }
   stepSleep(dt) {
     const S = this.sleep, p = this.s.p, s = this.s, h = Math.min(S.left, dt / HOUR * 26); S.left -= h; s.t += h; s.stats.slept += h; this.worldTick(h); this.needs(h * HOUR, .42, true);
-    const sea = this.sea; if (!s.structs.includes(S.sh)) return this.wake('The sea is in your shelter!'); if (sea > p.y + .12 && S.sh.kind !== 'hut') return this.wake('Cold water wakes you. The sea is at your feet.');
+    const sea = this.sea; if (!s.structs.includes(S.sh)) return this.wake('The sea has reached your camp!'); if (sea > p.y + .12 && S.sh.kind !== 'hut') return this.wake('Cold water wakes you. The sea is at your feet.');
     if (p.health < 25 && p.health < (S.h0 ?? p.health)) return this.wake('You wake shaking. Something is wrong.'); S.h0 = p.health;
-    if (S.sh.kind !== 'hut' && isNight(s.t) && p.y - sea < this.crabReach() && !this.fireNear(p.x, p.z, 7) && this.r() < h * .3) { this.wake('Something is scraping at the shelter.'); this.spawnCrab(9, 16); return; }
+    if (S.sh.kind !== 'hut' && isNight(s.t) && p.y - sea < this.crabReach() && !this.fireNear(p.x, p.z, 7) && this.r() < h * .3) { this.wake('Something is scraping close by.'); this.spawnCrab(9, 16); return; }
     p.health = Math.min(100, p.health + h * (p.food > 15 && p.water > 15 ? 3 : 0));
     if (S.left <= 1e-6) { this.wake(''); if (S.dawn) this.ev('dawn'); }
   }
@@ -282,7 +282,7 @@ export class Game {
       if (c.hp <= 0) { this.crabs.splice(i, 1); this.s.stats.crabs++; this.ev('crabdead', { x: c.x, z: c.z, y: c.y }); this.give('raw', c.big ? 3 : 2); this.give('shell', 1); continue; }
       if (d > 85 || (!active && d > 24) || (!active && c.y < sea - 1)) { this.crabs.splice(i, 1); continue; }
       const high = p.y - sea > reach, fire = this.fireNear(c.x, c.z, 7.5), torch = this.s.held === 'torch' && this.s.torch > 0, hut = this.shelterNear(p.x, p.z, 2.2)?.kind === 'hut';
-      if (c.st === 'roam' && d < (c.big ? 17 : 14) && !high && !this.isSwim && !hut && active) { c.st = 'hunt'; this.ev('crabsee', { c }); }
+      if (c.st === 'roam' && d < (c.big ? 17 : 14) && !high && !this.isSwim && !hut && active) { c.st = 'hunt'; this.ev('crabsee', { c }); if (!this.s.flags.crab) { this.s.flags.crab = 1; this.say('A crab. They keep clear of a lit fire. Strike it with what you are holding, or get uphill.', 'warn'); } }
       if (c.st === 'hunt' && (d > 30 || high || this.isSwim || hut || !active)) c.st = 'roam';
       let tx = c.x, tz = c.z, sp = 0;
       if (c.stun > 0) { c.stun -= dt; }
@@ -327,7 +327,7 @@ export class Game {
   lightning(dt) { const p = this.s.p, w = this.weather; if (this.strike) { this.strike.t -= dt; if (this.strike.t <= 0) { const q = this.strike; this.strike = null; this.ev('strike', q); if (hyp(q.x - p.x, q.z - p.z) < 6) this.damage(42, 'lightning'); } return; } if (w.type !== 'storm' || w.k < .6) return; this.strikeT -= dt; if (this.strikeT <= 0) { this.strikeT = 7 + this.r() * 6; if (p.y > 22 && this.r() < .5 && !this.shelterNear(p.x, p.z)) { this.strike = { x: p.x, z: p.z, y: p.y, t: 3 }; this.say('Your hair stands on end. Move!', 'bad'); } else this.ev('flash'); } }
   tides() { // the bell, and the warning when the way home is closing
     const s = this.s, h = this.clock, p = s.p, r = this.rising; if (this.wasRising !== undefined && r !== this.wasRising && !this.sleep) { this.ev('bell', { rising: r }); if (r) this.say('A bell, far to the north. The tide has turned.', p.y < 0 ? 'warn' : ''); } this.wasRising = r;
-    if (this.sleep) return; this.warnT -= 1 / 60; if (r && p.y < highOf(this.day) && p.y < 1 && this.warnT <= 0 && h > 13 && h < 24) { const m = this.sea - p.y; if (m > -1.1 && m < .6 && hyp(p.x, p.z) > 135) { this.warnT = 40; this.say('The sea is at your heels. Get to high ground.', 'bad'); } }
+    if (this.sleep) return; this.warnT -= 1 / 60; if (r && p.y < highOf(this.day) && p.y < 1 && this.warnT <= 0 && h > 13 && h < 24) { const m = this.sea - p.y; if (m < .6 && seaAt(this.s.seed, this.s.t + 1.2) > p.y - .1 && hyp(p.x, p.z) > 135) { this.warnT = 40; this.say('The sea is at your heels. Get to high ground.', 'bad'); } }
   }
   omens() { // the morning sky always gives fair warning
     const d = this.day, h = this.clock; if (h < 8 || h > 12 || this.s.flags.omen === d || d < 2) return; this.s.flags.omen = d; if (isKing(d)) return this.say('The air is dead still. The big tide comes tonight. Nothing below the Crown will stay dry.', 'warn'); const w = weatherPlan(this.s.seed, d)[0]; if (!w || w.type === 'fog') return;
@@ -339,14 +339,14 @@ export class Game {
 
 // The first ten minutes, one thing at a time, then the long goal.
 export const GOALS = [
-  { t: 'Gather driftwood and loose stones', h: 'Look at one and hold {use}. Both lie along the beach.', done: g => (g.has('wood', 2) && g.has('stone', 2)) || g.owned('axe') },
-  { t: 'Pull long grass and twist it into cord', h: 'Grass grows up the slope behind the beach. Open your pack with {pack} to craft.', done: g => g.s.seen.cord },
+  { t: 'Gather driftwood and loose stones', h: 'Things you can pick up glint. Look at one and hold {use}.', done: g => (g.has('wood', 2) && g.has('stone', 2)) || g.owned('axe') },
+  { t: 'Pull long grass and twist it into cord', h: 'The tall yellow tufts up the slope behind the beach. Open your pack with {pack} to craft.', done: g => g.s.seen.cord },
   { t: 'Make a stone axe', h: '2 driftwood, 2 stone, 1 cord.', done: g => g.owned('axe') },
-  { t: 'Follow the sea out and collect mussels', h: 'The water draws back until 13:00. Mussels cling to the ground it leaves.', done: g => g.has('raw', 3) || g.s.stats.cooked > 0 },
+  { t: 'Follow the sea out and collect mussels', h: 'Dark clumps on the ground the water leaves. Lowest at 13:00 each day. In your pack they are raw seafood.', c: g => [g.count('raw'), 3], done: g => g.has('raw', 3) || g.s.stats.cooked > 0 },
   { t: 'Build a campfire above tonight\'s high water', h: 'While placing, the outline tells you whether the spot floods.', done: g => g.s.structs.some(q => q.kind === 'fire') },
   { t: 'Cook your seafood', h: 'Stand by the fire and hold {use}.', done: g => g.s.stats.cooked > 0 },
   { t: 'Find fresh water', h: 'The Basin is inland, north-west of the beach. Your compass strip shows places you know.', done: g => g.s.visited.includes('basin') },
-  { t: 'Build a lean-to before dark', h: 'High ground is safer. What lives in the sea comes ashore with it.', done: g => g.s.structs.some(q => q.kind === 'leanto' || q.kind === 'hut') || g.day > 1 },
+  { t: 'Build a lean-to to sleep in', h: 'High ground is safer. What lives in the sea comes ashore with it at night.', done: g => g.s.structs.some(q => q.kind === 'leanto' || q.kind === 'hut') || g.day > 2 },
   { t: 'Sleep until morning', h: 'Rest at your shelter once the light goes.', done: g => g.day > 1 && g.clock >= 5 || g.day > 2 },
   { t: 'See what stands on the hill above the beach', h: 'Up the ramp from Wreckage Cove.', done: g => g.s.visited.includes('slip') },
   { t: 'Search the ground the tide uncovers', h: 'Each day it goes out farther. You need 3 iron for a pry bar. Gannet Rock and the flats have some.', done: g => g.has('pry') },

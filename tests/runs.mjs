@@ -8,5 +8,5 @@ else {
   const med = v => v.sort((x, y) => x - y)[v.length >> 1];
   for (const st of styles) { const R = out.filter(o => o.style === st), won = R.filter(o => o.end === 'won'); const why = {}; R.flatMap(o => o.deaths).forEach(d => why[d.why] = (why[d.why] || 0) + 1); const first = R.map(o => o.deaths[0]).filter(Boolean);
     console.log(st.padEnd(9), `finished ${won.length}/${R.length}`, won.length ? `min ${Math.min(...won.map(o => o.min))}/${med(won.map(o => o.min))}/${Math.max(...won.map(o => o.min))} day ${[...won.map(o => o.day)].sort((x, y) => x - y).join(',')}` : '', `deathless ${R.filter(o => !o.deaths.length).length}/${R.length}`, 'deaths', JSON.stringify(why), 'first', first.map(d => `d${d.day}@${d.clock}:${d.why}`).join(' '), 'stuck', R.reduce((s, o) => s + o.stucks, 0)); for (const o of R) if (o.bad || o.hard) console.log('   PROBLEM', o.seed, o.bad, o.hard); }
-  fs.writeFileSync('shots/runs-' + styles.join('_') + '-' + mode + '.json', JSON.stringify(out)); console.log('s', ((Date.now() - t0) / 1000).toFixed(0));
+  fs.mkdirSync('shots', { recursive: true }); fs.writeFileSync('shots/runs-' + styles.join('_') + '-' + mode + '.json', JSON.stringify(out)); console.log('s', ((Date.now() - t0) / 1000).toFixed(0));
 }

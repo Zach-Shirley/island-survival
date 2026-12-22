@@ -70,7 +70,7 @@ export const RECIPES = {
 // flood: metres of water above its floor that it survives.
 export const STRUCTS = {
   fire: { name: 'Campfire', cost: { wood: 3, stone: 3 }, r: .7, flood: .15, note: 'Warmth, cooking, and crabs stay away.' },
-  leanto: { name: 'Lean-to', cost: { wood: 5, fibre: 6 }, r: 1.5, flood: .5, note: 'Sleep and rest. Cuts wind and rain.' },
+  leanto: { name: 'Lean-to', cost: { wood: 4, fibre: 4 }, r: 1.5, flood: .5, note: 'Sleep and rest. Cuts wind and rain.' },
   hut: { name: 'Stilt hut', cost: { timber: 8, reed: 6, cord: 4 }, r: 2.2, flood: 3.2, note: 'Survives 3 m of flood. Crabs cannot get in.' },
   catcher: { name: 'Rain catcher', cost: { wood: 3, kelp: 3, cord: 1 }, r: .9, flood: .6, note: 'Fills with dew, and fast in rain.' },
   rack: { name: 'Drying rack', cost: { wood: 4, cord: 2 }, r: 1, flood: .6, note: 'Dries seafood so it keeps. The boat needs it.' },
