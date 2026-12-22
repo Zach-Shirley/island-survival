@@ -130,7 +130,7 @@ export class Game {
     });
     for (const q of this.s.structs) consider(q.x, q.y, q.z, STRUCTS[q.kind].r * .6, () => {
       const S = STRUCTS[q.kind], o = { kind: 'struct', q, label: S.name, time: .15, ok: true, why: '' };
-      if (q.kind === 'fire') { o.verb = q.fuel > 0 ? 'Cook and craft' : 'Relight'; o.sub = q.fuel > 0 ? `${Math.max(1, Math.round(q.fuel))} h of fuel` : 'Out. Needs driftwood'; }
+      if (q.kind === 'fire') { o.verb = q.fuel > 0 ? 'Cook and craft' : 'Relight'; o.sub = q.fuel > 0 ? `${Math.max(1, Math.round(q.fuel))} h of fuel${!this.shelterNear(q.x, q.z, 4.5) && this.weather.k > .3 && /rain|storm/.test(this.weather.type) ? `. The ${this.weather.type} is eating it: it needs a shelter beside it` : ''}` : 'Out. Needs driftwood'; }
       else if (q.kind === 'leanto' || q.kind === 'hut') o.verb = 'Rest';
       else if (q.kind === 'catcher') { o.verb = 'Drink and fill'; o.sub = `${Math.floor(q.water)} drinks`; o.ok = q.water >= 1; o.why = o.ok ? '' : 'Still empty'; }
       else if (q.kind === 'rack') { const c = this.count('raw'); if (q.done) { o.verb = 'Take dried food'; o.sub = `${q.done} ready` + (q.raw ? `, ${q.raw} drying` : ''); } else if (q.raw < 8 && c) { o.verb = 'Hang raw seafood'; o.sub = `${q.raw}/8 hung`; } else { o.verb = 'Drying'; o.ok = false; o.why = q.raw ? `${q.raw} drying, ${Math.max(1, Math.round((1 - q.prog) * 9))} h left` : 'Bring raw seafood'; } }
@@ -256,6 +256,7 @@ export class Game {
     let c = -10 * (1 - day) - 11 * p.wet; if (w.type === 'rain') c -= 6 * w.k * (1 - cov); if (w.type === 'storm') c -= 11 * w.k * (1 - cov); if (w.type === 'fog') c -= 4 * w.k; if (p.y > 22) c -= 9 * (1 - day) * (1 - cov) + 2; c *= 1 - cov * .6; if (inW > 1.1) c -= 62; else if (inW > .5) c -= 10; if (coat) c *= .55;
     c += 9 * day + (w.type === 'heat' ? 10 * w.k : 0) + (fire ? 75 : 0) + (sh?.kind === 'hut' ? 12 : 0) + (this.s.held === 'torch' && this.s.torch > 0 ? 5 : 0);
     p.warmth = clamp(p.warmth + c / 60 * dt * (c < 0 ? k : 1), 0, 100); this.chill = c;
+    if (!asleep) { const lv = p.warmth <= 0 ? 2 : p.warmth < 25 ? 1 : p.warmth > 40 ? 0 : this.coldLv || 0; if (lv > (this.coldLv || 0)) this.say(lv > 1 ? 'You are freezing, and it is hurting you. Get to a fire.' : 'You are getting cold. Dry off by a fire, or eat something hot.', lv > 1 ? 'bad' : 'warn'); this.coldLv = lv; }
     let hurt = 0, why = ''; if (p.food <= 0) { hurt += .3; why = 'hunger'; } if (p.water <= 0) { hurt += .5; why = 'thirst'; } if (p.warmth <= 0) { hurt += 1.1; why = inW > 1.1 ? 'the cold sea' : 'the cold'; }
     if (this.under && !asleep) { p.breath = Math.max(0, p.breath - dt * (this.has('airskin') ? 2 : 5)); if (p.breath <= 0) { hurt += 11; why = 'drowning'; } } else p.breath = Math.min(100, p.breath + dt * 45);
     if (hurt) this.damage(hurt * dt, why, true); else if (p.health < 100 && p.food > 30 && p.water > 30 && p.warmth > 20) p.health = Math.min(100, p.health + dt * (p.food > 65 && p.water > 65 ? .22 : .08));
