@@ -1,0 +1,6 @@
+// Can every bell, whale rib and the lens be reached on foot from the boat hill and back inside one tide? Path length at a brisk 5 m/s against the hours the ground is out of the water.
+import { Game, heightAt, SLIP, HOUR, BELLS } from '../src/sim/game.js'; import { path } from './bot.mjs';
+const g = new Game({ seed: 4 }); let bad = 0; const spots = [...BELLS.map(b => ['bell ' + b.id, b.x, b.z]), ...g.world.nodes.filter(n => ['bone', 'lens'].includes(n.type) || (n.type === 'page' && n.page > 7)).map(n => [n.type + (n.page ?? ''), n.x, n.z])];
+for (const [name, x, z] of spots) { const y = heightAt(x, z); let first = 0, win = 0; for (let d = 1; d < 9 && !first; d++) { let w = 0; for (let h = 5; h < 21; h += .1) if (g.tideAt((d - 1) * 24 + h) < y + .4) w += .1; if (w > 2) { first = d; win = w; } }
+  g.s.t = (Math.max(1, first) - 1) * 24 + 13; const P = path(g, SLIP.x + 7, SLIP.z - 5, x + 1.4, z), need = P ? 2 * P.cost / 5 / HOUR : 99, ok = first && need < 13; if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', name.padEnd(13), 'y', y.toFixed(1), 'dry from day', first, 'for', win.toFixed(1), 'h; there and back', P ? P.cost.toFixed(0) * 2 + ' m,' : 'no path', need.toFixed(1), 'h'); }
+console.log(bad ? bad + ' FAILED' : 'all reachable'); process.exit(bad ? 1 : 0);

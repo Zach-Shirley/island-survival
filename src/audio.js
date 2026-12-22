@@ -1,3 +1,4 @@
+import { BELLS } from './sim/world.js';
 // Every sound is made here from filtered noise and struck-metal partials. No recordings, no tunes.
 import { clamp, hyp } from './sim/util.js'; import { heightAt } from './sim/terrain.js';
 export class Sound {
@@ -27,6 +28,8 @@ export class Sound {
     if (!this.on) return; const p = g.s.p, sea = g.sea, w = g.weather, t = this.ctx.currentTime; this.t += dt; if ((this.sc = (this.sc || 0) - dt) < 0) { this.sc = .4; let best = 90; for (let i = 0; i < 12; i++) for (const d of [4, 10, 20, 36, 60]) { if (d >= best) break; if (heightAt(p.x + Math.cos(i * .5236) * d, p.z + Math.sin(i * .5236) * d) < sea) best = d; } this.shore = heightAt(p.x, p.z) < sea ? 0 : best; }
     const near = 1 - clamp((this.shore ?? 40) / 90), sw = .62 + .38 * Math.sin(this.t * .55) * Math.sin(this.t * .23 + 1), storm = w.type === 'storm' ? w.k : 0, S = (o, v, k = .25) => o.g.gain.setTargetAtTime(v * (quiet ? .35 : 1), t, k), un = p.y + 1.62 < sea && g.s.phase === 'play';
     S(this.sea, (.10 + near * near * .42) * sw + storm * .15); S(this.hiss, near ** 3 * .085 * Math.max(0, sw - .35)); S(this.wind, .035 + clamp(p.y / 40) * .10 + storm * .5 + (w.type === 'rain' ? .06 * w.k : 0)); this.wind.b.frequency.setTargetAtTime(300 + Math.sin(this.t * .7) * 90 + storm * 180, t, .4); S(this.rain, (w.type === 'rain' ? .13 : w.type === 'storm' ? .22 : 0) * w.k * (un ? .1 : 1)); const f = g.fireNear(p.x, p.z, 11), fk = f ? 1 - hyp(f.x - p.x, f.z - p.z) / 11 : 0; S(this.fire, fk * .3); if (fk > .1 && Math.random() < dt * 7) this.hit(1800 + Math.random() * 2600, .025, fk * .45, 'bandpass', 3); this.lp.frequency.setTargetAtTime(un ? 420 : 18000, t, .08);
+    // the small bells knock in the wind: a way to find them
+    if (g.s.phase === 'play' && !quiet && (this.kn = (this.kn ?? 5) - dt) < 0) { this.kn = 5 + Math.random() * 6; for (const b of BELLS) { const d = hyp(b.x - p.x, b.z - p.z); if (d < 85 && sea < heightAt(b.x, b.z) + 1.1) { const q = .05 * (1 - d / 85) ** 1.5; for (const o of [0, .45]) { this.tone(524, 1.6, q * (1 - o), 'sine', 0, o); this.tone(1436, .7, q * .4 * (1 - o), 'sine', 0, o); } } } }
     const v = hyp(p.vx, p.vz); if (g.s.phase === 'play' && !g.sleep && !quiet) { this.step += v * dt; if (g.isSwim ? this.step > 2.6 : g.onGround && this.step > (v > 5.5 ? 2.5 : 1.9)) { this.step = 0; const dep = sea - p.y; if (g.isSwim || dep > .08) this.hit(800, .24, .28, 'bandpass', .5, 420); else if (p.y > 3.4) this.hit(950, .08, .13, 'bandpass', .8, 500); else this.hit(p.y < -1.3 ? 430 : 1500, .1, p.y < -1.3 ? .28 : .12, 'bandpass', .8, p.y < -1.3 ? 230 : 800); } }
   }
 }

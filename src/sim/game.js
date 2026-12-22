@@ -21,7 +21,7 @@ export class Game {
     };
     this.boot(); this.s.p.y = heightAt(SPAWN.x, SPAWN.z);
   }
-  static load(data) { const g = Object.create(Game.prototype); const base = new Game({ seed: data.seed }).s; g.s = { ...base, ...data, p: { ...base.p, ...data.p }, stats: { ...base.stats, ...data.stats }, flags: { ...data.flags } }; g.boot(); if (!Number.isFinite(g.s.p.x + g.s.p.y + g.s.p.z)) Object.assign(g.s.p, { x: SPAWN.x, z: 104, y: heightAt(SPAWN.x, 104) }); return g; }
+  static load(data) { const g = Object.create(Game.prototype); const base = new Game({ seed: data.seed }).s; g.s = { ...base, ...data, p: { ...base.p, ...data.p }, stats: { ...base.stats, ...data.stats }, flags: { ...data.flags } }; if (g.s.sail) g.s.sail = { gT: 9, sT: 15, beat: 4, ...g.s.sail }; g.boot(); if (!Number.isFinite(g.s.p.x + g.s.p.y + g.s.p.z)) Object.assign(g.s.p, { x: SPAWN.x, z: 104, y: heightAt(SPAWN.x, 104) }); return g; }
   save() { const s = JSON.parse(JSON.stringify(this.s)); s.rs = this.r.get(); return s; }
   boot() {
     this.world = worldFor(this.s.seed); this.r = rng(1); this.r.set(this.s.rs || 1);
@@ -181,7 +181,7 @@ export class Game {
     let ys = N.yields; if (N.loot) { const q = this.r(); ys = [['iron', 2, 3], q < .35 ? ['cord', 3, 4] : q < .6 ? ['dried', 2, 3] : q < .8 ? ['salve', 1, 2] : ['resin', 3, 4]]; }
     for (const [id, a, b] of ys) { const k = this.r.int(a, b); tried += k; got += this.give(id, k); }
     if (!got && tried) { this.say('Too heavy to carry. Store or drop something.', 'warn'); return false; }
-    s.taken[n.id] = N.again ? (this.day - 1 + N.again) * 24 + 6 : -1; s.stats.gathered++; this.ev('gather', { n }); return true;
+    s.taken[n.id] = N.again ? (this.day - 1 + N.again) * 24 + 6 : -1; s.stats.gathered++; this.ev('gather', { n }); if (n.type === 'lens') this.say('Whole, after all this. It belongs in a light. The old beacon on the Crown has an empty cradle.', 'good'); if (n.type === 'bone' && !s.flags.bone) { s.flags.bone = 1; this.say('Light, and hard as iron. Three of these would brace the boat.', 'good'); } return true;
   }
 
   // --- boat ----------------------------------------------------------------
