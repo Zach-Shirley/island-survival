@@ -15,8 +15,11 @@ export class Geo {
   done() { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2)); return g; }
 }
 function smoothN(g) { const p = g.attributes.position, n = g.attributes.normal, m = new Map(), K = i => `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`; for (let i = 0; i < p.count; i++) { const k = K(i), a = m.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); m.set(k, a); } for (let i = 0; i < p.count; i++) { const a = m.get(K(i)), l = Math.hypot(...a) || 1; n.setXYZ(i, a[0] / l, a[1] / l, a[2] / l); } }
-const cyl = (a, b, h, s = 8, hs = 1) => new THREE.CylinderGeometry(a, b, h, s, hs), box = (x, y, z, d = 1) => new THREE.BoxGeometry(x, y, z, d, d, d), ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
-export function tube(pts, r0, r1, seg = 10, rs = 7) { const c = new THREE.CatmullRomCurve3(pts.map(p => new V3(...p))), g = new THREE.TubeGeometry(c, seg, 1, rs, false), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const t = uv.getX(i), o = c.getPointAt(Math.min(1, t)), r = r0 + (r1 - r0) * t; p.setXYZ(i, o.x + (p.getX(i) - o.x) * r, o.y + (p.getY(i) - o.y) * r, o.z + (p.getZ(i) - o.z) * r); } return g; }
+const cyl = (a, b, h, s = 8, hs = 1) => new THREE.CylinderGeometry(a, b, h, s, hs), box = (x, y, z, d = 1) => new THREE.BoxGeometry(x, y, z, d, d, d), ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d > LO ? d - LO : d && d - LO >= 0 ? 0 : d);
+// The same shape with fewer facets, for when it stands far off.
+let LO = 0; export function farShape(f) { LO = 1; try { return f(); } finally { LO = 0; } }
+
+export function tube(pts, r0, r1, seg = 10, rs = 7) { if (LO) { seg = Math.ceil(seg / 2); rs = Math.max(3, Math.ceil(rs / 2)); } const c = new THREE.CatmullRomCurve3(pts.map(p => new V3(...p))), g = new THREE.TubeGeometry(c, seg, 1, rs, false), p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) { const t = uv.getX(i), o = c.getPointAt(Math.min(1, t)), r = r0 + (r1 - r0) * t; p.setXYZ(i, o.x + (p.getX(i) - o.x) * r, o.y + (p.getY(i) - o.y) * r, o.z + (p.getZ(i) - o.z) * r); } return g; }
 const W1 = '#6b5540', W2 = '#8f7557', WG = '#8a8074', WD = '#3f3127', RUST = '#7a3a22', BRZ = '#4f8a78', ROPE = '#b39a6a', CLOTH = '#d8cbb0', RK = '#6e6760';
 const plank = (g, l, w, t, at, rot, col = W1) => g.add(box(l, t, w, 1), { at, rot, col, var: .22 });
 

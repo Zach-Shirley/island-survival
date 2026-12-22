@@ -66,7 +66,7 @@ export class Env {
         float md=acos(clamp(dot(d,uMoonDir),-1.,1.)); float disc=smoothstep(uMoonR,uMoonR*.965,md); if(disc>0.){ vec3 t=normalize(cross(uMoonDir,vec3(0.,1.,0.))), b=cross(t,uMoonDir); vec2 q=vec2(dot(d,t),dot(d,b))/uMoonR; float cr=nz(q*.16+.3).r*.65+nz(q*.4+.1).g*.35; float lim=sqrt(max(0.,1.-dot(q,q))); c=mix(c,uMoonCol*(.42+cr*1.15)*(.62+.38*lim)*1.25,disc*smoothstep(-.03,.05,d.y)*(night*.9+.1)*(1.-.9*smoothstep(.5,1.,uCloud))); }
         float sd=dot(d,uSunDir); c+=uSunCol*smoothstep(.99955,.9998,sd)*3.*uDay*(1.-uCloud*.7);
         if(d.y>0.){ float n=nz(cp*.045+uT*.0011).r*.62+nz(cp*.13+uT*.002).g*.28+nz(cp*.5).b*.1; float cv=smoothstep(.70-uCloud*.42,.93-uCloud*.36,n); float lit=clamp(n-nz(cp*.045+uT*.0011+uSunDir.xz*.02).r*.7,0.,1.); vec3 cc=mix(uHor,vec3(1.)*dot(uHor,vec3(.34)),.3)*(.82+lit*.8)+uGlow*pow(max(sd,0.),8.)*.6; c=mix(c,cc,cv*smoothstep(0.,.22,d.y)*.88); }
-        gl_FragColor=vec4(c,1.); }` })); sky.frustumCulled = false; sky.renderOrder = -10; this.sky = sky; scene.add(sky); this.wetTop = 0;
+        gl_FragColor=vec4(c,1.); }` })); sky.frustumCulled = false; sky.renderOrder = 2; /* last of the solid things: only where nothing covers it */ this.sky = sky; scene.add(sky); this.wetTop = 0;
   }
   update(g, cam, dt) {
     const s = g.s, t = s.t, h = clockOf(t), w = g.weather, sea = g.sea, d = dayOf(t - 8), king = isKing(d) ? smooth(17, 20, (t - 8) % 24 + 8) * (1 - smooth(28, 30, (t - 8) % 24 + 8)) : 0;
