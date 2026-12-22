@@ -24,9 +24,9 @@ export function mat(params = {}, hooks = {}) {
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, hooks.uniforms || {});
     const ex = hooks.decl || '';
-    sh.vertexShader = 'varying vec3 vWP;\n' + GLSL + (hooks.vdecl || '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (hooks.vert || '')).replace('#include <project_vertex>', `#include <project_vertex>\n vec4 wp_=vec4(transformed,1.);\n#ifdef USE_INSTANCING\n wp_=instanceMatrix*wp_;\n#endif\n vWP=(modelMatrix*wp_).xyz;`);
+    sh.vertexShader = 'varying vec3 vWP;\n' + GLSL + (hooks.vdecl || '') + '\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (hooks.vert || '')).replace('#include <project_vertex>', `#include <project_vertex>\n vec4 wp_=vec4(transformed,1.);\n#ifdef USE_INSTANCING\n wp_=instanceMatrix*wp_;\n#endif\n vWP=(modelMatrix*wp_).xyz;`);
     if (hooks.normal) sh.vertexShader = sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + hooks.normal);
-    let f = 'varying vec3 vWP;\n' + GLSL + ex + sh.fragmentShader; const add = (k, c) => { if (c) f = f.replace(`#include <${k}>`, `#include <${k}>\n${c}`); };
+    let f = 'varying vec3 vWP;\n' + GLSL + ex + '\n' + sh.fragmentShader; const add = (k, c) => { if (c) f = f.replace(`#include <${k}>`, `#include <${k}>\n${c}`); };
     add('color_fragment', hooks.color); add('roughnessmap_fragment', hooks.rough); add('normal_fragment_maps', hooks.norm); add('emissivemap_fragment', hooks.emit);
     f = f.replace('#include <dithering_fragment>', (hooks.end || '') + FRAG_END + '\n#include <dithering_fragment>'); sh.fragmentShader = f;
   };
