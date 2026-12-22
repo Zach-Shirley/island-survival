@@ -10,7 +10,7 @@ A 3D survival game for the browser. Every day the sea drains away from the islan
 
 ## The idea
 
-There is a boat stranded on a hillside, far above the beach. The tides are growing. On the seventh night the big tide will climb high enough to float it.
+There is a boat stranded on a hillside, far above the beach. The tides are growing. On the tenth night the big tide will climb high enough to float it.
 
 Until then, each low tide goes out farther than the last: first kelp flats, then a coral garden, a drowned village, a ship graveyard and, at the lowest ebb, the deep. What you need to rebuild the boat is down there. So is the water, on its way back.
 
@@ -18,7 +18,8 @@ Until then, each low tide goes out farther than the last: first kelp flats, then
 - **The sea leaves things behind.** Each night's high water drops a line of tide wrack along the shore: wood, fibre, rope and, after higher tides, better finds. Pick through it before the next tide takes it back.
 - **Waiting is short.** Sit down and watch the sea, and hours pass in seconds. You still get hungry, thirsty and cold at the full rate, and you get up if anything comes near.
 - **Tide bells** hang on the sea bed. Ring one and the sea stands still for three hours. That night it comes back faster and a metre higher. One ring a day.
-- Two places are entirely optional: the bones of a whale, and a lighthouse lying on its side. What you carry back from them changes the last voyage.
+- **The Held Harbour.** When the sea goes out, one piece of it stays behind: an old stone harbour, still full, with a young whale shut inside. Its gate opens once, and the tide decides what happens. Open it at low water and the harbour empties, so you can climb down for the iron that makes your boat steady. Wait for the sea to come back up to the wall and the whale swims out, but then you have to swim home. Either one changes the last voyage and the ending. You can also leave it alone.
+- Two more places are entirely optional: the bones of a whale, and a lighthouse lying on its side. What you carry back from them changes the last voyage.
 - Four needs: health, food, water and warmth.
 - Trouble comes from the sea, the cold, storms, long falls, and crabs that come ashore with the water at night.
 - Tools open the map: mud shoes, a pry bar, a climbing rope, an air skin.
@@ -30,6 +31,7 @@ Until then, each low tide goes out farther than the last: first kelp flats, then
 |---|---|
 | ![Wrecks on the drained seabed](docs/graveyard.jpg) | ![Coral garden at low tide](docs/coral.jpg) |
 | ![A lighthouse lying on its side](docs/light.jpg) | ![A glowing whale leads the boat out](docs/voyage.jpg) |
+| ![A young whale under the net of the Held Harbour](docs/harbour.jpg) | ![The freed young whale beside the boat](docs/smallwhale.jpg) |
 | ![The hill at dusk](docs/dusk.jpg) | ![Kelp flats going under](docs/sea.jpg) |
 
 ## How to play
@@ -62,7 +64,7 @@ Then open http://localhost:5173. It needs WebGL 2.
 To run the checks: `npm install`, then:
 
 ```
-npm test            # scripted players finish whole games, and nobody gets trapped
+npm test            # scripted players finish whole games, nobody gets trapped, and old saves still work
 npm run test:page   # real keys, clicks and touch in a real browser
 npm run test:full   # one whole game in the browser with every extra, then the voyage
 ```
@@ -75,29 +77,32 @@ The browser check expects Playwright's Chromium on Windows.
 
 | Style | Reached the ending | Shortest / middle / longest | Never died |
 |---|---|---|---|
-| Careful | 12 of 12 | 30 / 49 / 96 min | 11 of 12 |
-| Average | 12 of 12 | 26 / 30 / 54 min | 10 of 12 |
-| Average, rings every bell it can | 12 of 12 | 29 / 31 / 76 min | 6 of 12 |
-| Expert | 12 of 12 | 26 / 46 / 80 min | 10 of 12 |
-| Expert, rings bells on the deep days | 12 of 12 | 26 / 48 / 120 min | 9 of 12 |
-| Collects everything: four bells, brace, lens, lit lighthouse | 12 of 12 | 53 / 65 / 82 min | 5 of 12 |
-| Fights everything, never sleeps | 12 of 12 | 40 / 47 / 83 min | 1 of 12 |
-| Careless | 12 of 12 | 33 / 37 / 54 min | 1 of 12 |
-| Reckless | 12 of 12 | 38 / 43 / 77 min | 0 of 12 |
+| Careful | 12 of 12 | 41 / 55 / 77 min | 12 of 12 |
+| Average | 12 of 12 | 41 / 51 / 110 min | 7 of 12 |
+| Average, never goes to the Held Harbour | 12 of 12 | 33 / 48 / 105 min | 7 of 12 |
+| Average, rings every bell it can | 12 of 12 | 43 / 63 / 79 min | 6 of 12 |
+| Expert | 12 of 12 | 36 / 46 / 80 min | 7 of 12 |
+| Expert, rings bells on the deep days | 12 of 12 | 37 / 48 / 89 min | 7 of 12 |
+| Collects everything: four bells, brace, lens, lit lighthouse, harbour | 12 of 12 | 48 / 62 / 131 min | 6 of 12 |
+| Fights everything, never sleeps | 12 of 12 | 53 / 68 / 74 min | 1 of 12 |
+| Careless | 12 of 12 | 46 / 53 / 65 min | 2 of 12 |
+| Reckless | 12 of 12 | 56 / 67 / 82 min | 0 of 12 |
 | Hides uphill | 0 of 12 | | 0 of 12 |
 | Does nothing | 0 of 12 | | 0 of 12 |
 
-**Time spent waiting** (standing about for the tide, night or weather, sitting, and the rest screen), same players and islands before and after sitting and wrack were added:
+**Time spent waiting** (standing about for the tide, night or weather, sitting, and the rest screen), same players and islands, before sitting and wrack were added and now:
 
-| Style | Before | After | Longest wait on your feet |
+| Style | Before | Now | Longest wait on your feet |
 |---|---|---|---|
-| Careful | 22% | 6% | 282 s, now 34 s |
-| Average | 27% | 10% | 279 s, now 32 s |
-| Expert | 23% | 7% | 282 s, now 30 s |
-| Careless | 34% | 12% | 678 s, now 66 s |
+| Careful | 22% | 9% | 282 s, now 38 s |
+| Average | 27% | 8% | 279 s, now 28 s |
+| Expert | 23% | 11% | 282 s, now 28 s |
+| Careless | 34% | 12% | 678 s, now 111 s |
 
-- In One life: careful 11 of 12 finished, average 10 of 12, average with bells 6 of 12, careless 1 of 12.
-- One whole game with every extra was played in a real browser by a scripted player under the normal rules: all four bells, the whalebone brace, the lens and the lit lighthouse, then the voyage in real time and the full ending.
+- In One life: careful 12 of 12 finished, average 7 of 12, average with bells 6 of 12, careless 2 of 12.
+- Whole games with every extra were played in a real browser, one freeing the whale and one emptying the harbour, by a scripted player under the normal rules: all four bells, the whalebone brace, the lens and the lit lighthouse, then the voyage in real time and the full ending. The harbour part was also played at normal speed, from the walk out to the swim home.
+- A swimmer was floated over 1,104 spots around the harbour, with the gate shut, freed and open, and walked home after the tide fell. This found one real trap behind the gate, now closed.
+- A save from the version before the Held Harbour loads, keeps its own tide calendar, and was played to the end both ways.
 - Ringing bells is a trade, not an upgrade: those players died more often and did not finish sooner.
 - Every bell, whale rib and the lens can be reached from the boat hill and back within one low tide.
 - About 600 starting spots across three sets were walked home by real movement. The path-finder gave up on three, and the player could walk out of each of those by hand.
@@ -110,7 +115,7 @@ The browser check expects Playwright's Chromium on Windows.
 
 ## Known limits
 
-- It is a small island drawn with simple shapes. The animals are crabs, fish, gulls and one whale.
+- It is a small island drawn with simple shapes. The animals are crabs, fish, gulls and two whales.
 - Starting takes a few seconds while the graphics are prepared, longer on a busy or older computer.
 - One save at a time, kept in one browser. Clearing browser data deletes it.
 - Integrated graphics may need Medium or Low picture quality. The game lowers its own resolution if it runs slowly.
