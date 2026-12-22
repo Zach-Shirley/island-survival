@@ -7,10 +7,10 @@ import { clockOf, daylight, isKing, dayOf } from '../sim/tide.js';
 const C = h => new THREE.Color(h), V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const U = {
   uT: { value: 0 }, uSea: { value: 0 }, uWetLine: { value: 0 }, uSunDir: { value: V(0, 1, 0) }, uMoonDir: { value: V(0, 1, 0) }, uSunCol: { value: C('#fff') }, uHor: { value: C('#fff') }, uZen: { value: C('#fff') }, uGlow: { value: C('#000') }, uMoonCol: { value: C('#fff') },
-  uFog: { value: .003 }, uUnder: { value: 0 }, uUnderCol: { value: C('#0b3a42') }, uDay: { value: 1 }, uCloud: { value: .3 }, uMoonR: { value: .05 }, uRain: { value: 0 }, uWind: { value: .3 }, uPl: { value: V(0, 0, 0) }, uH: { value: null }, uN: { value: null }, uFlash: { value: 0 },
+  uFog: { value: .003 }, uUnder: { value: 0 }, uUnderCol: { value: C('#0b3a42') }, uDay: { value: 1 }, uCloud: { value: .3 }, uMoonR: { value: .05 }, uRain: { value: 0 }, uWind: { value: .3 }, uPl: { value: V(0, 0, 0) }, uH: { value: null }, uN: { value: null }, uFlash: { value: 0 }, uBio: { value: 0 }, uSwl: { value: V(0, 0, 0) },
 };
 export const GLSL = `
-uniform float uT,uSea,uWetLine,uFog,uUnder,uDay,uCloud,uMoonR,uRain,uWind,uFlash; uniform vec3 uSunDir,uMoonDir,uSunCol,uHor,uZen,uGlow,uMoonCol,uUnderCol,uPl; uniform sampler2D uH,uN;
+uniform float uT,uSea,uWetLine,uFog,uUnder,uDay,uCloud,uMoonR,uRain,uWind,uFlash,uBio; uniform vec3 uSwl,uSunDir,uMoonDir,uSunCol,uHor,uZen,uGlow,uMoonCol,uUnderCol,uPl; uniform sampler2D uH,uN;
 vec3 skyCol(vec3 d){ float y=max(d.y,0.); vec3 c=mix(uHor,uZen,1.-exp(-y*3.4)); float s=max(dot(d,uSunDir),0.); c+=uGlow*(pow(s,5.)*.4*exp(-y*3.)+pow(s,48.)*.55); float m=max(dot(d,uMoonDir),0.); c+=uMoonCol*pow(m,24.)*.16; return c+uFlash*vec3(.5,.55,.7); }
 float hAt(vec2 p){ return texture2D(uH,(p+${(SIZE / 2).toFixed(1)}+1.)/${(N * 2).toFixed(1)}).r; }
 vec4 nz(vec2 p){ return texture2D(uN,p); }
@@ -79,7 +79,7 @@ export class Env {
     const nightLight = h < 5.9 || h > 19.7; this.sun.color.copy(cur[3]); const edge = Math.min(Math.abs(h - 5.9), Math.abs(h - 19.7)); this.sun.intensity = cur[4] * dim * smooth(0, .5, edge); const L = nightLight ? U.uMoonDir.value : U.uSunDir.value; U.uSunCol.value.copy(cur[3]).multiplyScalar(this.sun.intensity * .33);
     const px = Math.round(cam.position.x / 3) * 3, pz = Math.round(cam.position.z / 3) * 3; this.sun.target.position.set(px, s.p.y, pz); this.sun.position.set(px + L.x * 150, s.p.y + Math.max(.22, L.y) * 150, pz + L.z * 150);
     this.hemi.color.copy(cur[5]); this.hemi.groundColor.copy(cur[6]); this.hemi.intensity = cur[7] * lerp(1, .72, 1 - dim) + (this.flash || 0) * 3;
-    U.uFog.value = fog; U.uCloud.value = cloud; U.uDay.value = day; U.uWind.value = wind; U.uRain.value = (w.type === 'rain' ? .6 : w.type === 'storm' ? 1 : 0) * wk; U.uSea.value = sea; U.uT.value += dt * (1); this.flash = Math.max(0, (this.flash || 0) - dt * 3); U.uFlash.value = this.flash * (.6 + .4 * Math.sin(this.flash * 60));
+    fog += .0042 * smooth(4.4, 5.8, h) * (1 - smooth(7.2, 9.4, h)) * (w.type === 'clear' ? 1 : .3); /* dawn mist */ U.uBio.value = (1 - day) * (.45 + .09 * Math.min(6, (d - 1) % 7)) * (w.type === 'storm' ? .5 : 1); U.uFog.value = fog; U.uCloud.value = cloud; U.uDay.value = day; U.uWind.value = wind; U.uRain.value = (w.type === 'rain' ? .6 : w.type === 'storm' ? 1 : 0) * wk; U.uSea.value = sea; U.uT.value += dt * (1); this.flash = Math.max(0, (this.flash || 0) - dt * 3); U.uFlash.value = this.flash * (.6 + .4 * Math.sin(this.flash * 60));
     U.uMoonCol.value.set(king > .3 ? '#ff5a3c' : '#e9e4d4'); U.uMoonR.value = king > .3 ? .15 : .035 + .007 * Math.min(6, (d - 1) % 7);
     this.wetTop = Math.max(sea + .25, this.wetTop - dt * .045); if (this.wetTop > sea + 5) this.wetTop = sea + 5; U.uWetLine.value = Math.max(this.wetTop, U.uRain.value > .2 ? 60 * Math.min(1, U.uRain.value * 1.5) : -99); U.uUnder.value = cam.position.y < sea ? 1 : 0; U.uUnderCol.value.set('#0e5058').multiplyScalar(lerp(.12, 1, day) * dim); U.uPl.value.copy(cam.position); this.king = king; this.wind = wind;
   }
