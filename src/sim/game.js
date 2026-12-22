@@ -46,7 +46,7 @@ export class Game {
   waterAt(x, z) { const h = this.s.pen, sea = this.sea; return h.st === 'open' && h.lv > sea && penD(x, z) < PEN.wall + 1 ? h.lv : sea; }
   get wsea() { return this.waterAt(this.s.p.x, this.s.p.z); }
   // The ground under you: while the gate is shut a net lies across the harbour, and it holds.
-  groundAt(x, z) { const h = heightAt(x, z); if (this.s.pen.st === 'open') return h; const d = penD(x, z); return d < 26 ? Math.max(h, netY(d)) : h; }
+  groundAt(x, z) { const h = heightAt(x, z); if (this.s.pen.st === 'open') return h; const d = penD(x, z); return d < 26 ? Math.max(h, netY(d)) : d < 28 && x < PEN.x && Math.abs(z - PEN.z) < 4.5 ? Math.max(h, PEN.top) : h; } // and the shut gate leaves no gap to sink into
   get day() { return dayOf(this.s.t); }
   get clock() { return clockOf(this.s.t); }
   get weather() { this.sea; return this._w; }
@@ -145,12 +145,13 @@ export class Game {
       else if (q.kind === 'store') o.verb = 'Open'; else { o.verb = ''; o.ok = false; o.why = 'Stands guard'; }
       return o;
     });
-    for (const k of this.s.packs) consider(k.x, heightAt(k.x, k.z), k.z, .4, () => ({ kind: 'pack', k, label: 'Your pack', verb: 'Take back', time: .5, ok: true, why: '' }));
     const pd = hyp(p.x - POND.x, p.z - POND.z); if (pd < POND.r - .5 && p.y < POND.y + 1.4) consider(p.x + fx * 1.4, p.y, p.z + fz * 1.4, 0, () => ({ kind: 'pond', label: 'Fresh water', verb: this.sipMax ? 'Drink and fill' : 'Drink', time: .6, ok: true, why: '' }));
     const bd = hyp(p.x - SLIP.x, p.z - SLIP.z); if (bd < 5.2) consider(SLIP.x, p.y, SLIP.z, 2.6, () => ({ kind: 'boat', label: 'The boat', verb: this.boatReady && this.afloat ? 'Cast off' : 'Work on the boat', time: .15, ok: true, why: '' }));
     for (const c of CLIMBS) for (const e of ['foot', 'head']) { const a = c[e]; consider(a[0], heightAt(...a), a[1], .5, () => ({ kind: 'climb', c, to: e === 'foot' ? 'head' : 'foot', label: e === 'foot' ? 'Cliff to the Crown' : 'Way down', verb: e === 'foot' ? 'Climb' : 'Climb down', time: 1.2, ok: e === 'head' || this.has('rope'), why: e === 'head' || this.has('rope') ? '' : 'Needs a climbing rope' })); }
     consider(38, heightAt(38, -66), -66, .8, () => { if (this.has('lens')) return { kind: 'beacon', lens: 1, label: 'The old beacon', verb: 'Set the lens', time: 1.5, ok: true, why: '' }; const [a, b] = this.beaconCost, on = this.s.beacon > this.s.t; return { kind: 'beacon', label: this.s.lens ? 'The great light' : 'The old beacon', verb: 'Light it', sub: `${a} timber, ${b} resin`, time: 1.5, ok: !on && this.has('timber', a) && this.has('resin', b), why: on ? 'Burning until morning' : `Needs ${a} timber and ${b} resin` }; });
     for (const b of BELLS) consider(b.x, heightAt(b.x, b.z), b.z, .5, () => { const why = this.bellCheck(b); return { kind: 'bell', b, label: 'Tide bell', verb: 'Ring', sub: `Holds the sea for ${this.holdFor} hours. Tonight's tide comes 1 m higher.`, time: 1.3, ok: !why, why }; });
+    // a dropped pack never gets in the way of a fire or rack you are facing
+    for (const k of this.s.packs) { const fits = Object.keys(k.items).some(id => ITEMS[id].key || ITEMS[id].w <= this.cap - this.load + 1e-6); if (!best || fits && best.kind !== 'struct') consider(k.x, heightAt(k.x, k.z), k.z, .4, () => ({ kind: 'pack', k, label: 'Your pack', verb: 'Take back', time: .5, ok: fits, why: fits ? '' : 'You are carrying too much' })); }
     if (this.s.pen.st === 'shut') consider(WINCH[0], PEN.top, WINCH[1], .7, () => { const out = this.penLevel, ok = this.has('crank'); return { kind: 'winch', label: 'The harbour gate', verb: out ? 'Open it and let the small whale out' : 'Open it and empty the harbour', sub: out ? 'It opens once. The sea is level with the wall: it can swim. The harbour stays full.' : 'It opens once. The water will go, and what lives in it will be left on the floor. When the sea is back up to the wall, it could swim out instead.', time: 3.5, ok, why: 'There is a square hole where the crank should be' }; });
     return best;
   }
