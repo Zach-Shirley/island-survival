@@ -1,0 +1,11 @@
+{
+  "name": "tide-island",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {},
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "three": "^0.188.0"
+  }
+}

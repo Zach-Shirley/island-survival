@@ -1,0 +1,41 @@
+// Tide and weather: both are pure functions of the clock, so forecasts are always true.
+import { rng, lerp, smooth, clamp } from './util.js';
+const LOW = [0, -3.4, -5, -6.6, -8.4, -10.4, -12.4, -14.8], HIGH = [1.0, 1.2, 1.7, 2.4, 3.2, 4.2, 5.6, 12.6];
+const LOW2 = [-10, -8, -11, -14.8], HIGH2 = [3.2, 2.6, 4.4, 12.6];   // days 8-11, then repeating
+export const KING_FIRST = 7;
+export const isKing = d => d === KING_FIRST || (d > KING_FIRST && (d - KING_FIRST) % 4 === 0);
+export const nextKing = d => { while (!isKing(d)) d++; return d; };
+export const lowOf = d => (d <= 7 ? LOW[Math.max(1, d)] : LOW2[(d - 8) % 4]);
+export const highOf = d => (d <= 7 ? HIGH[Math.max(0, d)] : HIGH2[(d - 8) % 4]);   // the night that follows day d, 01:00
+export const dayOf = t => Math.floor(t / 24) + 1;
+export const clockOf = t => ((t % 24) + 24) % 24;
+export function moonTide(t) {
+  const u = (t - 1) / 24, d = Math.floor(u) + 1, f = (u - Math.floor(u)) * 2; // d: day whose 01:00 high we are past
+  const a = highOf(d - 1), b = lowOf(d), c = highOf(d), k = v => .5 - .5 * Math.cos(Math.PI * v);
+  return f < 1 ? lerp(a, b, k(f)) : lerp(b, c, k(f - 1));
+}
+const TYPES = ['clear', 'rain', 'fog', 'heat', 'storm'];
+const cache = new Map();
+export function weatherPlan(seed, d) { // spans of weather that start on day d, hours from that day's midnight
+  const key = seed + ':' + d; if (cache.has(key)) return cache.get(key);
+  const r = rng(seed * 7919 + d * 104729); r(); r(); let out;
+  if (d === 1) out = [];
+  else if (d === 2) out = [{ type: 'rain', a: 15, b: 21 }];
+  else if (d === 3) out = r() < .5 ? [{ type: 'fog', a: 7, b: 12 }] : [{ type: 'heat', a: 9, b: 17 }];
+  else if (d === 4) out = [{ type: 'storm', a: 16.5, b: 26 }];
+  else if (isKing(d)) out = [];
+  else { const q = r(); out = q < .3 ? [] : q < .5 ? [{ type: 'rain', a: 8 + r() * 8, b: 0 }] : q < .68 ? [{ type: 'fog', a: 6 + r() * 3, b: 0 }] : q < .83 ? [{ type: 'heat', a: 9, b: 17 }] : [{ type: 'storm', a: 14 + r() * 4, b: 0 }];
+    for (const s of out) if (!s.b) s.b = s.a + 4 + r() * 5; }
+  cache.set(key, out); return out;
+}
+export function weatherAt(seed, t) {
+  const d = dayOf(t); let best = { type: 'clear', k: 0 };
+  for (const q of [d - 1, d]) if (q > 0) for (const s of weatherPlan(seed, q)) { const a = (q - 1) * 24 + s.a, b = (q - 1) * 24 + s.b, k = smooth(a, a + .9, t) * (1 - smooth(b - .9, b, t)); if (k > best.k) best = { type: s.type, k }; }
+  return best;
+}
+export const seaAt = (seed, t) => { const w = weatherAt(seed, t); return moonTide(t) + (w.type === 'storm' ? 1.1 * w.k : 0); };
+// Highest sea in the next n hours (used to tell the player whether a spot stays dry)
+export function peakSea(seed, t, n = 24) { let m = -99; for (let q = 0; q <= n; q += .5) m = Math.max(m, seaAt(seed, t + q)); return m; }
+export function daylight(t) { const h = clockOf(t); return clamp(smooth(5, 7, h) * (1 - smooth(18.8, 20.6, h))); }
+export const isNight = t => { const h = clockOf(t); return h >= 20 || h < 5.5; };
+export { TYPES };

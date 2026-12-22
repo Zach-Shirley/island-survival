@@ -1,0 +1,346 @@
+// The whole game, without drawing. step(dt, input) moves it on; everything else is an action the player can take.
+import { clamp, lerp, smooth, hyp, rng } from './util.js';
+import { heightAt, slopeAt, placeAt, SLIP, POND, SPAWN, CLIMBS, EDGE, HALF, PLACES } from './terrain.js';
+import { makeWorld, colsNear, nodesNear, segDist, STACKS } from './world.js';
+import { ITEMS, NODES, RECIPES, STRUCTS, BOAT, PAGES, HOUR, BASE_LOAD, BASKET_LOAD, NEED_TEXT } from './data.js';
+import { seaAt, weatherAt, dayOf, clockOf, isNight, daylight, isKing, nextKing, peakSea, moonTide, lowOf, highOf } from './tide.js';
+
+export const EYE = 1.62, REACH = 2.9, MAXCLIMB = 1.25;
+export const NOINPUT = () => ({ mx: 0, mz: 0, sprint: false, jump: false, dive: false, use: false, attack: false, yaw: 0, pitch: 0 });
+const worlds = new Map();
+const worldFor = s => { if (!worlds.has(s)) { worlds.set(s, makeWorld(s)); if (worlds.size > 3) worlds.delete(worlds.keys().next().value); } return worlds.get(s); };
+
+export class Game {
+  constructor(opts = {}) {
+    const seed = (opts.seed ?? Math.floor(Math.random() * 1e6)) >>> 0;
+    this.s = {
+      v: 1, seed, mode: opts.mode || 'castaway', t: 8, phase: 'play', rs: seed * 31 + 7,
+      p: { x: SPAWN.x, z: SPAWN.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: 0, health: 70, food: 60, water: 55, warmth: 62, stamina: 100, breath: 100, wet: .8 },
+      inv: {}, sips: 0, held: '', torch: 0, structs: [], sid: 1, taken: {}, packs: [], pages: [], visited: ['cove'], seen: {}, boat: {}, beacon: 0, goal: 0, claw: 160,
+      stats: { play: 0, deaths: 0, crabs: 0, gathered: 0, cooked: 0, swum: 0, walked: 0, deepest: 0, slept: 0, swept: 0 }, flags: {}, bed: null, sail: null, cause: '',
+    };
+    this.boot(); this.s.p.y = heightAt(SPAWN.x, SPAWN.z);
+  }
+  static load(data) { const g = Object.create(Game.prototype); const base = new Game({ seed: data.seed }).s; g.s = { ...base, ...data, p: { ...base.p, ...data.p }, stats: { ...base.stats, ...data.stats }, flags: { ...data.flags } }; g.boot(); if (!Number.isFinite(g.s.p.x + g.s.p.y + g.s.p.z)) Object.assign(g.s.p, { x: SPAWN.x, z: 104, y: heightAt(SPAWN.x, 104) }); return g; }
+  save() { const s = JSON.parse(JSON.stringify(this.s)); s.rs = this.r.get(); return s; }
+  boot() {
+    this.world = worldFor(this.s.seed); this.r = rng(1); this.r.set(this.s.rs || 1);
+    this.crabs = []; this.claw = { x: 26, z: -270, yaw: 0, st: 'idle', cd: 0, wind: 0, home: 0 };
+    this.events = []; this.hold = 0; this.target = null; this.cd = 0; this.spawnT = 4; this.tick = 0; this.sleep = null; this.fall = 0; this.strike = null; this.strikeT = 6; this.near = []; this.lastSea = this.sea; this.warnT = 0; this.hurtT = 0;
+  }
+  ev(type, d = {}) { this.events.push({ type, ...d }); if (this.events.length > 80) this.events.shift(); }
+  say(text, tone = '') { this.ev('say', { text, tone }); }
+  drain() { const e = this.events; this.events = []; return e; }
+
+  // --- readings -------------------------------------------------------------
+  get sea() { return seaAt(this.s.seed, this.s.t); }
+  get day() { return dayOf(this.s.t); }
+  get clock() { return clockOf(this.s.t); }
+  get weather() { return weatherAt(this.s.seed, this.s.t); }
+  get rising() { return moonTide(this.s.t + .1) > moonTide(this.s.t); }
+  has(id, n = 1) { return (this.s.inv[id] || 0) >= n; }
+  count(id) { return this.s.inv[id] || 0; }
+  get hasAxe() { return this.has('axe') || this.has('ironaxe'); }
+  need(tool) { return tool === 'axe' ? this.hasAxe : tool === 'spear' ? this.has('spear') || this.has('harpoon') : this.has(tool); }
+  get load() { let w = 0; for (const k in this.s.inv) w += ITEMS[k].w * this.s.inv[k]; return w; }
+  get cap() { return BASE_LOAD + (this.has('basket') ? BASKET_LOAD : 0); }
+  get sipMax() { return this.has('jar') ? 9 : this.has('flask') ? 4 : 0; }
+  get swimming() { const p = this.s.p; return this.sea - p.y > 1.3 && this.sea - heightAt(p.x, p.z) > 1.3; }
+  get under() { return this.sea > this.s.p.y + EYE + .05; }
+  // Height above the sea that crabs will climb to tonight
+  crabReach(t = this.s.t) { return 3 + .32 * Math.min(7, dayOf(t - 8)) - (this.s.beacon > this.s.t ? 1.5 : 0); }
+  fireNear(x, z, r) { return this.s.structs.find(q => q.kind === 'fire' && q.fuel > 0 && hyp(q.x - x, q.z - z) < r); }
+  shelterNear(x, z, r = 3) { let b = null; for (const q of this.s.structs) if ((q.kind === 'hut' || q.kind === 'leanto') && hyp(q.x - x, q.z - z) < r) if (!b || q.kind === 'hut') b = q; return b; }
+  // How a spot will fare, for the build outline: hours until flooded
+  outlook(x, z, flood = 0) { const h = heightAt(x, z) + flood; const t = this.s.t; for (let q = 0; q < 24 * 8; q += .5) if (seaAt(this.s.seed, t + q) > h) return q; return Infinity; }
+  outlookText(x, z, kind) {
+    const f = STRUCTS[kind]?.flood || 0, h = this.outlook(x, z, Math.min(f, 5)), y = heightAt(x, z);
+    if (kind === 'trap') { const pk = peakSea(this.s.seed, this.s.t, 24); return y < pk - .4 ? (y < this.sea ? 'Already under water' : 'Good: the tide will cover this') : 'The tide will not reach here'; }
+    const d = dayOf(this.s.t + h) - this.day, tm = clockOf(this.s.t + h);
+    const flood = h === Infinity ? 'Stays dry for days' : h === 0 ? 'Under water now' : d === 0 || (d === 1 && tm < 8) ? 'Floods tonight' : `Dry until ${d === 1 || (d === 2 && tm < 8) ? 'tomorrow night' : 'the night of day ' + (tm < 8 ? this.day + d - 1 : this.day + d)}`;
+    const nightHigh = highOf(this.clock < 6 ? this.day - 1 : this.day); const crab = y < nightHigh + this.crabReach(Math.max(this.s.t, (this.day - 1) * 24 + 20));
+    return flood + (h > 0 && crab ? ' · crabs can reach it' : h > 0 ? ' · above the crabs' : '');
+  }
+
+  // --- inventory -----------------------------------------------------------
+  give(id, n, quiet) {
+    if (n <= 0) return 0; const it = ITEMS[id]; let k = n;
+    if (!it.key) k = Math.max(0, Math.min(n, Math.floor((this.cap - this.load) / it.w + 1e-6)));
+    if (k > 0) { this.s.inv[id] = this.count(id) + k; if (!this.s.seen[id]) { this.s.seen[id] = 1; this.ev('seen', { id }); } if (!quiet) this.ev('got', { id, n: k }); }
+    return k;
+  }
+  take(id, n = 1) { const c = this.count(id) - n; if (c < 0) return false; if (c) this.s.inv[id] = c; else delete this.s.inv[id]; return true; }
+  canPay(cost) { return Object.entries(cost).every(([k, n]) => this.has(k, n)); }
+  pay(cost) { for (const k in cost) this.take(k, cost[k]); }
+  known(cost) { return Object.keys(cost).every(k => this.s.seen[k]); }
+  owned(id) { return ITEMS[id]?.tool && (this.has(id) || (id === 'flask' && this.has('jar')) || (id === 'spear' && this.has('harpoon')) || (id === 'axe' && this.has('ironaxe'))); }
+  craftCheck(id) { const R = RECIPES[id], p = this.s.p; if (this.owned(id)) return 'You have this'; if (!this.canPay(R.cost)) return 'Missing materials'; if (R.fire && !this.fireNear(p.x, p.z, 4.5)) return 'Stand by a lit fire'; return ''; }
+  craft(id) {
+    if (this.craftCheck(id)) return false; const R = RECIPES[id]; this.pay(R.cost); this.give(id, R.gives || 1, true); this.ev('craft', { id });
+    if (id === 'jar') { this.take('flask', this.count('flask')); } if (id === 'ironaxe') this.take('axe', this.count('axe')); if (id === 'harpoon') this.take('spear', this.count('spear'));
+    if (id === 'spear' || id === 'harpoon' || id === 'axe' || id === 'ironaxe') if (!this.s.held || !this.has(this.s.held)) this.s.held = id;
+    return true;
+  }
+  drop(id, n = 1) { if (ITEMS[id].key || !this.has(id, n)) return false; this.take(id, n); let q = this.s.packs.find(k => hyp(k.x - this.s.p.x, k.z - this.s.p.z) < 2.5); if (!q) { q = { x: this.s.p.x, z: this.s.p.z, items: {} }; this.s.packs.push(q); this.trimPacks(); } q.items[id] = (q.items[id] || 0) + n; return true; }
+  trimPacks() { while (this.s.packs.length > 6) this.s.packs.shift(); }
+  hold_(id) { if (id && !this.has(id)) return; if (id === 'torch' && this.s.torch <= 0) { this.s.torch = 240; } this.s.held = this.s.held === id ? '' : id; this.ev('hold', { id: this.s.held }); }
+  bestWeapon() { return ['harpoon', 'spear', 'ironaxe', 'axe'].find(i => this.has(i)) || ''; }
+  eat(id) {
+    const it = ITEMS[id], p = this.s.p; if (!this.has(id) || !(it.food || it.heal)) return false;
+    if (it.heal) { if (p.health > 97) { this.say('You are not hurt.'); return false; } p.health = Math.min(100, p.health + it.heal); }
+    if (it.food) { if (p.food > 97) { this.say('You are full.'); return false; } p.food = Math.min(100, p.food + it.food); p.water = clamp(p.water + (it.drink || 0), 0, 100); p.warmth = Math.min(100, p.warmth + (it.warm || 0)); }
+    this.take(id); this.ev('eat', { id }); return true;
+  }
+  sip() { const p = this.s.p; if (this.s.sips <= 0) { this.say(this.sipMax ? 'Your flask is empty. Fill it at the Basin or a rain catcher.' : 'You have nothing to carry water in.'); return false; } if (p.water > 95) return false; this.s.sips--; p.water = Math.min(100, p.water + 24); this.ev('drink'); return true; }
+  cookAll(n = 99) { const p = this.s.p; if (!this.fireNear(p.x, p.z, 4.5)) return 0; const k = Math.min(n, this.count('raw')); if (!k) return 0; this.take('raw', k); this.give('cooked', k); this.s.stats.cooked += k; this.ev('cook', { n: k }); return k; }
+  feed(fire, id = 'wood') { if (!this.has(id) || fire.fuel > 13) return false; this.take(id); fire.fuel = Math.min(15, Math.max(0, fire.fuel) + (id === 'timber' ? 3.5 : 1.6)); this.ev('feed'); return true; }
+
+  // --- building ------------------------------------------------------------
+  buildCheck(kind, x, z) {
+    const S = STRUCTS[kind], p = this.s.p, y = heightAt(x, z); if (!this.canPay(S.cost)) return 'Missing materials';
+    if (hyp(x - p.x, z - p.z) > 6) return 'Too far away'; if (this.sea > y + (kind === 'trap' ? .5 : -.05)) return 'Under water'; if (slopeAt(x, z) > (kind === 'hut' ? .75 : .6)) return 'Too steep';
+    if (hyp(x - SLIP.x, z - SLIP.z) < 4.5 + S.r) return 'Too close to the boat'; if (hyp(x - POND.x, z - POND.z) < POND.r - 3 && y < POND.y) return 'In the water';
+    for (const q of this.s.structs) if (hyp(q.x - x, q.z - z) < STRUCTS[q.kind].r + S.r) return 'No room'; for (const c of colsNear(this.world, x, z)) if (segDist(c, x, z) < c.r + S.r * .8) return 'No room';
+    for (const c of CLIMBS) if (hyp(c.foot[0] - x, c.foot[1] - z) < 3 || hyp(c.head[0] - x, c.head[1] - z) < 3) return 'Keep the climb clear';
+    return '';
+  }
+  build(kind, x, z, yaw = 0) {
+    if (this.buildCheck(kind, x, z)) return null; this.pay(STRUCTS[kind].cost);
+    const q = { id: this.s.sid++, kind, x, z, y: heightAt(x, z), yaw }; if (kind === 'fire') q.fuel = 5; if (kind === 'catcher') q.water = 1; if (kind === 'rack') { q.raw = 0; q.done = 0; q.prog = 0; } if (kind === 'trap') { q.soak = 0; } if (kind === 'store') q.items = {}; if (kind === 'stakes') q.hp = 60;
+    this.s.structs.push(q); this.ev('build', { kind, x, z }); if (kind === 'leanto' || kind === 'hut') this.s.bed = q.id; return q;
+  }
+  demolish(id) { const i = this.s.structs.findIndex(q => q.id === id); if (i < 0) return; const q = this.s.structs[i]; if (q.kind === 'store' && Object.keys(q.items).length) { this.say('Empty it first.'); return; } this.s.structs.splice(i, 1); for (const [k, n] of Object.entries(STRUCTS[q.kind].cost)) this.give(k, Math.floor(n / 2)); if (q.kind === 'rack') { this.give('raw', q.raw); this.give('dried', q.done); } this.ev('demolish'); }
+  store(q, id, n) { if (n > 0) { n = Math.min(n, this.count(id)); if (n <= 0 || ITEMS[id].tool) return; this.take(id, n); q.items[id] = (q.items[id] || 0) + n; } else { n = Math.min(-n, q.items[id] || 0); let k = ITEMS[id].key ? n : Math.min(n, Math.floor((this.cap - this.load) / ITEMS[id].w + 1e-6)); if (k <= 0) { if (n) this.say('Too heavy to carry.', 'warn'); return; } this.give(id, k, true); q.items[id] -= k; if (!q.items[id]) delete q.items[id]; } this.ev('store'); }
+
+  // --- what is in reach ----------------------------------------------------
+  isTaken(n) { const t = this.s.taken[n.id]; return t !== undefined && (t === -1 || t > this.s.t); }
+  findTarget() {
+    const p = this.s.p, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), sea = this.sea; let best = null, bs = 1e9;
+    const consider = (x, y, z, r, mk) => { const dx = x - p.x, dz = z - p.z, d = hyp(dx, dz); if (d > REACH + r || Math.abs(y - p.y) > 3.2) return; const dot = d < .5 ? 1 : (dx * fx + dz * fz) / d; if (dot < .35 && d > .9) return; const sc = d - r - dot * 1.7; if (sc < bs) { const c = mk(); if (c) { bs = sc; best = c; } } };
+    for (const n of nodesNear(this.world, p.x, p.z, this.near)) if (!this.isTaken(n)) consider(n.x, n.y, n.z, n.type === 'tree' ? .4 : 0, () => {
+      const N = NODES[n.type]; const ok = !N.need || this.need(N.need); let time = N.time; if (N.need === 'axe' && this.has('ironaxe')) time *= .5; if (sea > n.y + 1.3) time *= 1.4;
+      return { kind: 'node', n, label: N.name, verb: N.verb, time, ok, why: ok ? '' : NEED_TEXT[N.need] };
+    });
+    for (const q of this.s.structs) consider(q.x, q.y, q.z, STRUCTS[q.kind].r * .6, () => {
+      const S = STRUCTS[q.kind], o = { kind: 'struct', q, label: S.name, time: .15, ok: true, why: '' };
+      if (q.kind === 'fire') { o.verb = q.fuel > 0 ? 'Cook and craft' : 'Relight'; o.sub = q.fuel > 0 ? `${Math.max(1, Math.round(q.fuel))} h of fuel` : 'Out. Needs driftwood'; }
+      else if (q.kind === 'leanto' || q.kind === 'hut') o.verb = 'Rest';
+      else if (q.kind === 'catcher') { o.verb = 'Drink and fill'; o.sub = `${Math.floor(q.water)} drinks`; o.ok = q.water >= 1; o.why = o.ok ? '' : 'Still empty'; }
+      else if (q.kind === 'rack') { const c = this.count('raw'); if (q.done) { o.verb = 'Take dried food'; o.sub = `${q.done} ready` + (q.raw ? `, ${q.raw} drying` : ''); } else if (q.raw < 8 && c) { o.verb = 'Hang raw seafood'; o.sub = `${q.raw}/8 hung`; } else { o.verb = 'Drying'; o.ok = false; o.why = q.raw ? `${q.raw} drying, ${Math.max(1, Math.round((1 - q.prog) * 9))} h left` : 'Bring raw seafood'; } }
+      else if (q.kind === 'trap') { o.verb = 'Empty'; o.ok = q.soak >= 2; o.why = o.ok ? '' : 'The tide has to cover it first'; }
+      else if (q.kind === 'store') o.verb = 'Open'; else { o.verb = ''; o.ok = false; o.why = 'Stands guard'; }
+      return o;
+    });
+    for (const k of this.s.packs) consider(k.x, heightAt(k.x, k.z), k.z, .4, () => ({ kind: 'pack', k, label: 'Your pack', verb: 'Take back', time: .5, ok: true, why: '' }));
+    const pd = hyp(p.x - POND.x, p.z - POND.z); if (pd < POND.r - .5 && p.y < POND.y + 1.4) consider(p.x + fx * 1.4, p.y, p.z + fz * 1.4, 0, () => ({ kind: 'pond', label: 'Fresh water', verb: this.sipMax ? 'Drink and fill' : 'Drink', time: .6, ok: true, why: '' }));
+    const bd = hyp(p.x - SLIP.x, p.z - SLIP.z); if (bd < 5.2) consider(SLIP.x, p.y, SLIP.z, 2.6, () => ({ kind: 'boat', label: 'The boat', verb: this.boatReady && this.afloat ? 'Cast off' : 'Work on the boat', time: .15, ok: true, why: '' }));
+    for (const c of CLIMBS) for (const e of ['foot', 'head']) { const a = c[e]; consider(a[0], heightAt(...a), a[1], .5, () => ({ kind: 'climb', c, to: e === 'foot' ? 'head' : 'foot', label: e === 'foot' ? 'Cliff to the Crown' : 'Way down', verb: e === 'foot' ? 'Climb' : 'Climb down', time: 1.2, ok: e === 'head' || this.has('rope'), why: e === 'head' || this.has('rope') ? '' : 'Needs a climbing rope' })); }
+    consider(38, heightAt(38, -66), -66, .8, () => ({ kind: 'beacon', label: 'The old beacon', verb: 'Light it', sub: this.s.beacon > this.s.t ? 'Burning' : '4 timber, 3 resin', time: 1.5, ok: this.s.beacon <= this.s.t && this.has('timber', 4) && this.has('resin', 3), why: this.s.beacon > this.s.t ? 'Burning until morning' : 'Needs 4 timber and 3 resin' }));
+    return best;
+  }
+  use(T = this.target) { // finished holding
+    if (!T || !T.ok) return false; const p = this.s.p, s = this.s;
+    if (T.kind === 'node') return this.gather(T.n);
+    if (T.kind === 'pond') { p.water = Math.min(100, p.water + 40); s.sips = this.sipMax; this.ev('drink'); if (this.sipMax) this.ev('fill'); return true; }
+    if (T.kind === 'climb') { const a = T.c[T.to]; p.x = a[0]; p.z = a[1]; p.y = heightAt(...a); p.vx = p.vy = p.vz = 0; this.ev('climb'); return true; }
+    if (T.kind === 'beacon') { this.take('timber', 4); this.take('resin', 3); s.beacon = (this.clock < 7 ? this.day - 1 : this.day) * 24 + 7; this.ev('beacon'); this.say('The beacon catches. Crabs keep lower while it burns, and the reef will show its edges.'); return true; }
+    if (T.kind === 'pack') { let all = true; for (const id of Object.keys(T.k.items)) { const k = this.give(id, T.k.items[id]); T.k.items[id] -= k; if (T.k.items[id] <= 0) delete T.k.items[id]; else all = false; } if (all) s.packs.splice(s.packs.indexOf(T.k), 1); else this.say('Too heavy to take it all.', 'warn'); return true; }
+    if (T.kind === 'boat') { if (this.boatReady && this.afloat) return this.castOff(); this.ev('open', { panel: 'boat' }); return true; }
+    if (T.kind === 'struct') {
+      const q = T.q;
+      if (q.kind === 'fire') { if (q.fuel <= 0) { if (!this.feed(q, 'wood')) { if (!this.feed(q, 'timber')) this.say('You need driftwood to relight it.', 'warn'); } return true; } this.ev('open', { panel: 'fire', q }); }
+      else if (q.kind === 'leanto' || q.kind === 'hut') { s.bed = q.id; this.ev('open', { panel: 'rest', q }); }
+      else if (q.kind === 'store') this.ev('open', { panel: 'store', q });
+      else if (q.kind === 'catcher') { while (q.water >= 1 && p.water < 85) { q.water--; p.water = Math.min(100, p.water + 24); } while (q.water >= 1 && s.sips < this.sipMax) { q.water--; s.sips++; } this.ev('drink'); }
+      else if (q.kind === 'rack') { if (q.done) { q.done -= this.give('dried', q.done); } else { const k = Math.min(8 - q.raw, this.count('raw')); this.take('raw', k); q.raw += k; q.prog *= q.raw > k ? .5 : 0; this.ev('hang'); } }
+      else if (q.kind === 'trap') { const n = 3 + Math.floor(this.r() * 2); const got = this.give('raw', n); if (got) q.soak = 0; else this.say('Too heavy to carry.', 'warn'); }
+      return true;
+    }
+  }
+  gather(n) {
+    const N = NODES[n.type], s = this.s; let got = 0, tried = 0;
+    if (n.type === 'page') { s.taken[n.id] = -1; s.pages.push(n.page); this.ev('page', { i: n.page }); return true; }
+    let ys = N.yields; if (N.loot) { const q = this.r(); ys = [['iron', 2, 3], q < .35 ? ['cord', 3, 4] : q < .6 ? ['dried', 2, 3] : q < .8 ? ['salve', 1, 2] : ['resin', 3, 4]]; }
+    for (const [id, a, b] of ys) { const k = this.r.int(a, b); tried += k; got += this.give(id, k); }
+    if (!got && tried) { this.say('Too heavy to carry. Store or drop something.', 'warn'); return false; }
+    s.taken[n.id] = N.again ? (this.day - 1 + N.again) * 24 + 6 : -1; s.stats.gathered++; this.ev('gather', { n }); return true;
+  }
+
+  // --- boat ----------------------------------------------------------------
+  get boatReady() { return Object.keys(BOAT).every(k => this.s.boat[k]); }
+  get afloat() { return this.sea > SLIP.y + .9; }
+  fitCheck(k) { return this.s.boat[k] ? 'Done' : !this.canPay(BOAT[k].cost) ? 'Missing' : ''; }
+  fit(k) { if (this.fitCheck(k)) return false; this.pay(BOAT[k].cost); this.s.boat[k] = true; this.ev('fit', { k }); if (this.boatReady) this.say(isKing(this.day) ? 'She is ready. The big tide comes tonight.' : `She is ready. The next big tide is the night of day ${nextKing(this.day)}.`, 'good'); return true; }
+  castOff() { if (!this.boatReady || !this.afloat) return false; this.s.phase = 'sail'; this.s.sail = { x: SLIP.x, z: SLIP.z + 4, a: 0, v: 1, hp: 100, t: 0 }; this.crabs = []; this.ev('castoff'); return true; }
+  stepSail(dt, inp) {
+    const b = this.s.sail, p = this.s.p; b.t += dt; const turn = clamp(inp.mx, -1, 1);
+    // heading 0 is south; wind is from the north, so running south is fastest
+    b.a -= turn * dt * .75; const run = .72 + .28 * Math.cos(b.a), want = (inp.mz < -.2 ? 2.2 : 6.6) * run; b.v += (want - b.v) * dt * .6;
+    b.x += Math.sin(b.a) * b.v * dt; b.z += Math.cos(b.a) * b.v * dt; const sea = this.sea; b.y = sea;
+    const drift = Math.sin(b.t * .31 + this.s.seed) * .9; b.x += drift * dt;
+    for (const c of colsNear(this.world, b.x, b.z)) { if (c.top < sea - .6) continue; const d = segDist(c, b.x, b.z), m = c.r + 1.7; if (d < m) { const nx = b.x - (c.x1 + c.x2) / 2, nz = b.z - (c.z1 + c.z2) / 2, L = hyp(nx, nz) || 1, hit = Math.max(1, b.v); b.x += nx / L * (m - d + .3); b.z += nz / L * (m - d + .3); const dmg = hit * 5; b.hp -= dmg; b.v = 1; this.ev('hull', { dmg }); } }
+    const gd = heightAt(b.x, b.z); if (sea - gd < .7) { b.hp -= 16 * dt; b.v *= 1 - dt * 2; if (!b.scr) { b.scr = 1; this.ev('hull', { dmg: 5 }); this.say('She is scraping the ground. Steer for deep water.', 'warn'); } } else b.scr = 0;
+    p.x = b.x; p.z = b.z; p.y = sea + .5; p.vx = p.vz = p.vy = 0; p.warmth = Math.max(35, p.warmth);
+    if (hyp(b.x, b.z) > 340) { this.s.phase = 'won'; this.s.stats.wonDay = this.day; this.ev('won'); return; }
+    if (b.hp <= 0) { // never the end of the run: she washes back up with the hull holed
+      this.s.phase = 'play'; this.s.sail = null; delete this.s.boat.planks; delete this.s.boat.stores; this.say('The reef holed her. The tide carries you both back up the hill. She needs a new hull and stores.', 'bad'); this.ev('wrecked'); Object.assign(p, { x: SLIP.x + 5, z: SLIP.z - 6, y: heightAt(SLIP.x + 5, SLIP.z - 6), health: Math.max(30, p.health - 20) }); this.skip(((31 - this.clock) % 24) || 24); }
+  }
+
+  // --- time ----------------------------------------------------------------
+  // Structures, fires and floods; used live and when time jumps
+  worldTick(h) {
+    const s = this.s, sea = this.sea, w = this.weather;
+    for (let i = s.structs.length - 1; i >= 0; i--) { const q = s.structs[i], S = STRUCTS[q.kind], dep = sea - q.y;
+      if (dep > S.flood && q.kind !== 'trap') { if (q.kind === 'fire') { if (q.fuel > 0) { q.fuel = 0; this.say('The sea put out your fire.', 'bad'); } if (dep < 1.6) continue; } s.structs.splice(i, 1); s.stats.swept++; if (s.bed === q.id) s.bed = null; this.ev('swept', { kind: q.kind }); this.say(`The sea took your ${S.name.toLowerCase()}.`, 'bad'); continue; }
+      if (q.kind === 'fire' && q.fuel > 0) { const cov = this.shelterNear(q.x, q.z, 4.5); let k = 1; if (!cov) { if (w.type === 'rain') k += 1.2 * w.k; if (w.type === 'storm') k += 5 * w.k; } q.fuel -= h * k; if (q.fuel <= 0) { q.fuel = 0; this.ev('fireout', { q }); } }
+      if (q.kind === 'catcher') q.water = Math.min(8, q.water + h * (.16 + (w.type === 'rain' ? 2.2 : w.type === 'storm' ? 3 : 0) * w.k));
+      if (q.kind === 'rack' && q.raw) { q.prog += h / 9 * (w.type === 'heat' ? 1 + .9 * w.k : w.type === 'rain' || w.type === 'storm' ? 1 - w.k : 1); if (q.prog >= 1) { q.done += q.raw; q.raw = 0; q.prog = 0; this.ev('dried'); } }
+      if (q.kind === 'trap' && dep > .4) q.soak += h;
+    }
+  }
+  skip(hours) { for (let q = 0; q < hours; q += .25) { this.s.t += .25; this.worldTick(.25); } this.crabs = []; this.lastSea = this.sea; }
+  startRest(mode) { // 'dawn' or a number of hours
+    const p = this.s.p, sh = this.shelterNear(p.x, p.z, 4.5); if (!sh || this.swimming) return false; let h = mode === 'dawn' ? ((30 - this.clock) % 24) || 24 : mode; if (mode === 'dawn' && h > 14) return false; if (this.crabs.some(c => hyp(c.x - p.x, c.z - p.z) < 14)) { this.say('Not with crabs this close.', 'warn'); return false; }
+    this.sleep = { left: h, sh, dawn: mode === 'dawn' }; this.ev('sleep', { h }); return true;
+  }
+  wake(why) { if (!this.sleep) return; this.sleep = null; this.ev('wake', { why }); if (why) this.say(why, 'warn'); }
+  stepSleep(dt) {
+    const S = this.sleep, p = this.s.p, s = this.s, h = Math.min(S.left, dt / HOUR * 26); S.left -= h; s.t += h; s.stats.slept += h; this.worldTick(h); this.needs(h * HOUR, .42, true);
+    const sea = this.sea; if (!s.structs.includes(S.sh)) return this.wake('The sea is in your shelter!'); if (sea > p.y + .12 && S.sh.kind !== 'hut') return this.wake('Cold water wakes you. The sea is at your feet.');
+    if (p.health < 25 && p.health < (S.h0 ?? p.health)) return this.wake('You wake shaking. Something is wrong.'); S.h0 = p.health;
+    if (S.sh.kind !== 'hut' && isNight(s.t) && p.y - sea < this.crabReach() && !this.fireNear(p.x, p.z, 7) && this.r() < h * .3) { this.wake('Something is scraping at the shelter.'); this.spawnCrab(9, 16); return; }
+    p.health = Math.min(100, p.health + h * (p.food > 15 && p.water > 15 ? 3 : 0));
+    if (S.left <= 1e-6) { this.wake(''); if (S.dawn) this.ev('dawn'); }
+  }
+
+  // --- needs ---------------------------------------------------------------
+  needs(dt, k = 1, asleep = false) {
+    const p = this.s.p, w = this.weather, day = daylight(this.s.t), coat = this.has('coat'), inW = this.sea - p.y, sprint = this.sprinting ? 1.35 : 1;
+    p.food = Math.max(0, p.food - dt * k * .068 * sprint); p.water = Math.max(0, p.water - dt * k * .098 * sprint * (w.type === 'heat' ? 1 + .7 * w.k : 1));
+    const sh = this.shelterNear(p.x, p.z), cov = sh ? (sh.kind === 'hut' ? 1 : .65) : 0, fire = this.fireNear(p.x, p.z, 5);
+    // wetness
+    if (inW > .5) p.wet = Math.min(1, p.wet + dt * (inW > 1.2 ? .8 : .12) * (coat ? .6 : 1)); else { const rain = (w.type === 'rain' ? .02 : w.type === 'storm' ? .035 : 0) * w.k * (1 - cov) * (coat ? .3 : 1); p.wet = clamp(p.wet + dt * (rain - (fire ? .05 : .011 + .008 * day * (w.type === 'heat' ? 2 : 1)))); }
+    // warmth, per real minute
+    let c = -10 * (1 - day) - 11 * p.wet; if (w.type === 'rain') c -= 6 * w.k * (1 - cov); if (w.type === 'storm') c -= 16 * w.k * (1 - cov); if (w.type === 'fog') c -= 4 * w.k; if (p.y > 22) c -= 9 * (1 - day) * (1 - cov) + 2; c *= 1 - cov * .6; if (inW > 1.1) c -= 62; else if (inW > .5) c -= 10; if (coat) c *= .55;
+    c += 9 * day + (w.type === 'heat' ? 10 * w.k : 0) + (fire ? 75 : 0) + (sh?.kind === 'hut' ? 12 : 0) + (this.s.held === 'torch' && this.s.torch > 0 ? 5 : 0);
+    p.warmth = clamp(p.warmth + c / 60 * dt * (c < 0 ? k : 1), 0, 100); this.chill = c;
+    let hurt = 0, why = ''; if (p.food <= 0) { hurt += .3; why = 'hunger'; } if (p.water <= 0) { hurt += .5; why = 'thirst'; } if (p.warmth <= 0) { hurt += 1.1; why = inW > 1.1 ? 'the cold sea' : 'the cold'; }
+    if (this.under && !asleep) { p.breath = Math.max(0, p.breath - dt * (this.has('airskin') ? 2 : 5)); if (p.breath <= 0) { hurt += 11; why = 'drowning'; } } else p.breath = Math.min(100, p.breath + dt * 45);
+    if (hurt) this.damage(hurt * dt, why, true); else if (p.health < 100 && p.food > 30 && p.water > 30 && p.warmth > 20) p.health = Math.min(100, p.health + dt * (p.food > 65 && p.water > 65 ? .22 : .08));
+  }
+  damage(n, why, soft) { const p = this.s.p; if (this.god || this.s.phase !== 'play') return; p.health -= n; this.s.cause = why; if (!soft) { this.hurtT = .5; this.ev('hurt', { n, why }); if (this.sleep) this.wake('You are hurt!'); } if (p.health <= 0) this.die(why); }
+  die(why) {
+    const s = this.s, p = s.p; p.health = 0; s.stats.deaths++; this.sleep = null; const at = { why, day: this.day, clock: this.clock, sea: this.sea, y: p.y, rising: this.rising, shore: placeAt(p.x, p.z)?.name || '' };
+    this.lastDeath = at;
+    if (s.mode === 'onelife') { s.phase = 'dead'; this.ev('dead', at); return; }
+    const items = {}; let any = 0; for (const k in s.inv) if (!ITEMS[k].key) { items[k] = s.inv[k]; any = 1; delete s.inv[k]; } if (any) { s.packs.push({ x: p.x, z: p.z, items }); this.trimPacks(); }
+    s.held = s.held === 'torch' ? '' : s.held; s.torch = 0; this.ev('dead', at);
+    this.skip((((31 - this.clock) % 24) + 24) % 24 || 24);
+    const bed = s.structs.find(q => q.id === s.bed) || null; let x = SLIP.x + 6, z = SLIP.z - 5; if (bed) { x = bed.x; z = bed.z; }
+    Object.assign(p, { x, z, y: heightAt(x, z), vx: 0, vy: 0, vz: 0, health: 60, food: Math.max(45, p.food), water: Math.max(50, p.water), warmth: 70, stamina: 100, breath: 100, wet: 0 }); s.sips = Math.max(s.sips, Math.min(2, this.sipMax));
+  }
+
+  // --- movement ------------------------------------------------------------
+  move(dt, inp) {
+    const p = this.s.p, sea = this.sea, st = this.s.stats; let L = hyp(inp.mx, inp.mz), mx = inp.mx, mz = inp.mz; if (L > 1) { mx /= L; mz /= L; L = 1; }
+    const g0 = heightAt(p.x, p.z), swim = sea - g0 > 1.3 && sea - p.y > 1.25; this.isSwim = swim; let sp;
+    const wantRun = inp.sprint && L > .3; if (p.stamina <= 0) this.winded = true; if (p.stamina > 22) this.winded = false; this.sprinting = wantRun && !this.winded;
+    if (swim) { sp = this.sprinting ? 3.5 : 2.5; if (this.winded) sp = 1.7; }
+    else { const wade = clamp((sea - p.y) / 1.3); sp = (this.sprinting ? 7 : 4.4) * (1 - .45 * wade); if (g0 < -1.3 && !this.has('shoes')) sp *= .8; if (this.load > this.cap * .85) sp *= .93; if (this.has('spar')) sp *= .82; }
+    const reg = p.food > 65 && p.water > 65 ? 15 : 11;
+    if (this.sprinting) p.stamina = Math.max(0, p.stamina - dt * (swim ? 9 : 7.5)); else if (swim) p.stamina = Math.max(0, p.stamina - dt * 1.6); else p.stamina = Math.min(100, p.stamina + dt * reg * (p.warmth < 25 ? .5 : 1) * (L > .1 ? .75 : 1.2));
+    const acc = swim ? 4 : this.onGround ? 14 : 3; p.vx += (mx * sp - p.vx) * Math.min(1, acc * dt); p.vz += (mz * sp - p.vz) * Math.min(1, acc * dt);
+    // steep ground: cannot walk up it, slide off it
+    let nx = p.x + p.vx * dt, nz = p.z + p.vz * dt; const steep = (x, z) => { const dx = x - p.x, dz = z - p.z, d = hyp(dx, dz); if (d < 1e-5) return false; const e = .7; const h1 = heightAt(p.x + dx / d * e, p.z + dz / d * e); return h1 - p.y > MAXCLIMB * e && h1 > p.y + .05 && heightAt(x, z) > p.y + .001; };
+    if (!swim && steep(nx, nz)) { if (!steep(nx, p.z)) { nz = p.z; p.vz *= .5; } else if (!steep(p.x, nz)) { nx = p.x; p.vx *= .5; } else { nx = p.x; nz = p.z; p.vx = p.vz = 0; } }
+    if (this.onGround && !swim) { const e = .8, gx = (heightAt(p.x + e, p.z) - heightAt(p.x - e, p.z)) / (2 * e), gz = (heightAt(p.x, p.z + e) - heightAt(p.x, p.z - e)) / (2 * e), sl = hyp(gx, gz); if (sl > 1.3) { nx -= gx / sl * dt * 3.2; nz -= gz / sl * dt * 3.2; } }
+    // walls, trunks, rocks
+    for (let it = 0; it < 2; it++) for (const c of colsNear(this.world, nx, nz)) { if (c.top < p.y + .2) continue; const d = segDist(c, nx, nz), m = c.r + .36; if (d < m) { const dx = c.x2 - c.x1, dz = c.z2 - c.z1, LL = dx * dx + dz * dz, t = LL ? clamp(((nx - c.x1) * dx + (nz - c.z1) * dz) / LL) : 0; let ox = nx - c.x1 - dx * t, oz = nz - c.z1 - dz * t; const l = hyp(ox, oz); if (l < 1e-4) { ox = 1; oz = 0; } else { ox /= l; oz /= l; } nx += ox * (m - d); nz += oz * (m - d); } }
+    { const bx = nx - SLIP.x, bz = nz - SLIP.z, q = hyp(bx / 1.7, bz / 3.9); if (q < 1 && p.y < SLIP.y + 2) { nx = SLIP.x + bx / (q || .01); nz = SLIP.z + bz / (q || .01); } }
+    for (const q of this.s.structs) if (q.kind === 'stakes' || q.kind === 'store' || q.kind === 'catcher' || q.kind === 'fire') { const r = q.kind === 'stakes' ? .8 : .55, dx = nx - q.x, dz = nz - q.z, d = hyp(dx, dz); if (d < r + .3 && d > 1e-4) { nx = q.x + dx / d * (r + .3); nz = q.z + dz / d * (r + .3); } }
+    const R = hyp(nx, nz); if (R > EDGE) { nx *= EDGE / R; nz *= EDGE / R; if (!this.edgeT) { this.edgeT = 1; this.say('The open sea. Nothing that way without a boat.', 'warn'); } } else if (R < EDGE - 12) this.edgeT = 0;
+    const md = hyp(nx - p.x, nz - p.z); if (swim) st.swum += md; else st.walked += md; p.x = nx; p.z = nz;
+    const g = heightAt(p.x, p.z);
+    if (swim) { const rest = sea - 1.5; if (inp.dive) p.vy += (-2.3 - p.vy) * Math.min(1, 4 * dt); else if (inp.jump || p.y < rest - .05) { const up = inp.jump ? 2.4 : this.hold > 0 ? 0 : .8; p.vy += (up - p.vy) * Math.min(1, 4 * dt); } else p.vy *= 1 - Math.min(1, 6 * dt); p.y += p.vy * dt; if (p.y > rest) { p.y = rest; p.vy = Math.min(0, p.vy); } if (p.y < g) { p.y = g; p.vy = 0; } this.onGround = false; this.fall = 0; }
+    else { if (this.onGround && inp.jump && p.stamina > 8) { p.vy = 5; p.stamina -= 6; this.onGround = false; this.ev('jump'); } p.vy -= 14 * dt; const drag = sea - p.y > .5; if (drag) p.vy = Math.max(p.vy, -4); p.y += p.vy * dt;
+      if (p.y <= g || (this.onGround && p.vy <= 0 && p.y - g < .45)) { const v = -p.vy; if (!this.onGround && v > 11.5 && !drag) { this.damage((v - 11) * 6.5, 'a fall'); this.ev('land', { hard: 1 }); } else if (!this.onGround && v > 3) this.ev('land'); p.y = g; p.vy = 0; this.onGround = true; } else if (p.y - g > .5) this.onGround = false; }
+    st.deepest = Math.min(st.deepest, g);
+  }
+
+  // --- crabs ---------------------------------------------------------------
+  spawnCrab(a, b) { const p = this.s.p, sea = this.sea; for (let t = 0; t < 22; t++) { const q = this.r() * 6.283, d = this.r.range(a, b), x = p.x + Math.cos(q) * d, z = p.z + Math.sin(q) * d, h = heightAt(x, z); if (h > sea + (a < 20 ? 3 : .3) || h < sea - 1.6 || hyp(x, z) > EDGE - 5) continue; const big = this.r() < Math.max(0, this.day - 3) * .1; this.crabs.push({ id: this.tick + this.r(), x, z, y: h, yaw: 0, st: 'roam', hp: big ? 48 : 28, big, cd: 1, wind: 0, t: 0, gx: x, gz: z, brave: 0 }); return true; } return false; }
+  stepCrabs(dt) {
+    const p = this.s.p, sea = this.sea, w = this.weather, night = isNight(this.s.t), fog = w.type === 'fog' && w.k > .5, active = night || fog, reach = this.crabReach();
+    this.spawnT -= dt; if (this.spawnT <= 0) { this.spawnT = 3.5; const d = dayOf(this.s.t - 8), king = isKing(d) && night, max = king ? 6 : fog && !night ? 2 : [0, 1, 2, 3, 3, 4, 4][Math.min(6, d)] || 4; if (active && this.crabs.length < max && p.y - sea < reach + 7 && !this.isSwim && this.r() < (d === 1 ? .35 : .6)) this.spawnCrab(26, 52); }
+    for (let i = this.crabs.length - 1; i >= 0; i--) { const c = this.crabs[i], dx = p.x - c.x, dz = p.z - c.z, d = hyp(dx, dz); c.t -= dt; c.cd -= dt; c.flash = Math.max(0, (c.flash || 0) - dt);
+      if (c.hp <= 0) { this.crabs.splice(i, 1); this.s.stats.crabs++; this.ev('crabdead', { x: c.x, z: c.z, y: c.y }); this.give('raw', c.big ? 3 : 2); this.give('shell', 1); continue; }
+      if (d > 85 || (!active && d > 24) || (!active && c.y < sea - 1)) { this.crabs.splice(i, 1); continue; }
+      const high = p.y - sea > reach, fire = this.fireNear(c.x, c.z, 7.5), torch = this.s.held === 'torch' && this.s.torch > 0, hut = this.shelterNear(p.x, p.z, 2.2)?.kind === 'hut';
+      if (c.st === 'roam' && d < (c.big ? 17 : 14) && !high && !this.isSwim && !hut && active) { c.st = 'hunt'; this.ev('crabsee', { c }); }
+      if (c.st === 'hunt' && (d > 30 || high || this.isSwim || hut || !active)) c.st = 'roam';
+      let tx = c.x, tz = c.z, sp = 0;
+      if (c.stun > 0) { c.stun -= dt; }
+      else if (c.wind > 0) { c.wind -= dt; if (c.wind <= 0) { c.cd = 1.5; if (d < 2.35) { this.damage(c.big ? 17 : 11, 'crabs'); this.ev('crabhit', { c }); } } }
+      else if (fire) { tx = c.x - (fire.x - c.x) * 2; tz = c.z - (fire.z - c.z) * 2; sp = 3.4; }
+      else if (c.st === 'hunt') { if (torch && c.brave <= 0 && d < 5) { tx = c.x - dx; tz = c.z - dz; sp = 3; c.br = (c.br || 0) + dt; if (c.br > 5) { c.br = 0; c.brave = 1.3; } } else if (torch && c.brave <= 0 && d < 6) { sp = 0; c.br = (c.br || 0) + dt; if (c.br > 5) { c.br = 0; c.brave = 1.3; } } else if (d > 1.75) { tx = p.x; tz = p.z; sp = c.big ? 3.5 : 3.9; } else if (c.cd <= 0) { c.wind = .6; this.ev('crabwind', { c }); } c.brave -= dt; }
+      else { if (c.t <= 0) { c.t = 2 + this.r() * 3; const a = active ? Math.atan2(dz, dx) + (this.r() - .5) * 2.4 : this.r() * 6; c.gx = c.x + Math.cos(a) * 9; c.gz = c.z + Math.sin(a) * 9; } tx = c.gx; tz = c.gz; sp = 1.7; }
+      const ex = tx - c.x, ez = tz - c.z, l = hyp(ex, ez); c.mv = 0;
+      if (l > .2 && sp) { const sx = ex / l * sp * dt, sz = ez / l * sp * dt; let ux = c.x + sx, uz = c.z + sz; const h = heightAt(ux, uz); if ((h - sea > reach && h > c.y) || slopeAt(ux, uz) > 1.6 || (h < sea - 3.5 && h < c.y)) { c.t = 0; } else { for (const k of colsNear(this.world, ux, uz)) { const q = segDist(k, ux, uz); if (k.top > h + .3 && q < k.r + .5) { const vx = ux - (k.x1 + k.x2) / 2, vz = uz - (k.z1 + k.z2) / 2, m = hyp(vx, vz) || 1; ux += vx / m * (k.r + .5 - q) + -vz / m * sp * dt * .8; uz += vz / m * (k.r + .5 - q) + vx / m * sp * dt * .8; } } for (const q of this.s.structs) if (q.kind === 'stakes' && hyp(q.x - ux, q.z - uz) < 1.7) { ux = c.x - sx * 3; uz = c.z - sz * 3; if (!c.sk || c.sk <= 0) { c.hp -= 9; c.sk = 1; c.flash = .15; q.hp -= 6; this.ev('stake'); if (q.hp <= 0) { this.s.structs.splice(this.s.structs.indexOf(q), 1); this.say('A stake fence broke.', 'warn'); } } break; } c.x = ux; c.z = uz; c.mv = sp; } c.yaw = Math.atan2(ex, ez); }
+      c.sk = (c.sk || 0) - dt; for (const o of this.crabs) if (o !== c) { const a = c.x - o.x, b = c.z - o.z, m = hyp(a, b); if (m < 1.3 && m > .01) { c.x += a / m * dt * 2; c.z += b / m * dt * 2; } } c.y = heightAt(c.x, c.z);
+    }
+    // Old Claw keeps the Bell Deep
+    const K = this.claw; if (this.s.claw > 0) { const dx = p.x - K.x, dz = p.z - K.z, d = hyp(dx, dz), hd = hyp(p.x - 26, p.z + 284); K.cd -= dt; K.flash = Math.max(0, (K.flash || 0) - dt); K.mv = 0; if (hd < 75) {
+      if (K.st === 'idle' && d < (this.sprinting ? 20 : 11) && hd < 44 && !this.isSwim) { K.st = 'hunt'; this.ev('claw'); this.say('Old Claw has noticed you.', 'bad'); } if (K.st === 'hunt' && (hd > 50 || d > 40)) K.st = 'idle';
+      let tx, tz, sp = 0; if (K.wind > 0) { K.wind -= dt; if (K.wind <= 0) { K.cd = 2; if (d < 4.2) this.damage(30, 'Old Claw'); this.ev('slam'); } } else if (K.st === 'hunt') { if (d > 3) { tx = p.x; tz = p.z; sp = 3.9; } else if (K.cd <= 0) { K.wind = .95; this.ev('crabwind', { big: 1 }); } } else { K.home += dt * .06; tx = 26 + Math.cos(K.home) * 25; tz = -284 + Math.sin(K.home) * 25; sp = 1.4; }
+      if (sp) { const ex = tx - K.x, ez = tz - K.z, l = hyp(ex, ez) || 1; if (l > .3) { K.x += ex / l * sp * dt; K.z += ez / l * sp * dt; K.yaw = Math.atan2(ex, ez); K.mv = sp; } } } K.y = heightAt(K.x, K.z); }
+  }
+  swing() {
+    const p = this.s.p; if (this.cd > 0 || this.isSwim && !this.need('spear')) return false; const it = this.s.held; this.cd = .55; p.stamina = Math.max(0, p.stamina - 5); this.ev('swing');
+    const dmg = { harpoon: 24, spear: 12, ironaxe: 14, axe: 8, torch: 5 }[it] || 4, rg = it === 'spear' || it === 'harpoon' ? 3.3 : 2.5, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw); let hit = false;
+    const chk = (c, r) => { const dx = c.x - p.x, dz = c.z - p.z, d = hyp(dx, dz); return d < rg + r && (d < 1 || (dx * fx + dz * fz) / d > .6); };
+    for (const c of this.crabs) if (chk(c, 0)) { c.hp -= dmg; c.flash = .15; c.stun = .25; c.st = 'hunt'; const d = hyp(c.x - p.x, c.z - p.z) || 1; c.x += (c.x - p.x) / d * .7; c.z += (c.z - p.z) / d * .7; if (this.r() < .5) c.wind = 0; hit = true; if (it !== 'spear' && it !== 'harpoon') break; }
+    if (this.s.claw > 0 && chk(this.claw, 1.6)) { this.s.claw -= dmg; this.claw.flash = .15; this.claw.st = 'hunt'; hit = true; if (this.s.claw <= 0) { this.say('Old Claw goes still. The Deep is quiet.', 'good'); this.give('raw', 8); this.s.stats.crabs++; this.ev('crabdead', { ...this.claw, big: 1 }); } }
+    if (hit) this.ev('hit'); return hit;
+  }
+
+  // --- one tick ------------------------------------------------------------
+  step(dt, inp) {
+    const s = this.s, p = s.p; this.tick++; if (s.phase === 'won' || s.phase === 'dead') return; s.stats.play += dt;
+    if (s.phase === 'sail') { s.t += dt / HOUR; this.stepSail(dt, inp); return; }
+    if (this.sleep) { this.stepSleep(dt); this.tides(); return; }
+    const d0 = this.day; s.t += dt / HOUR; this.worldTick(dt / HOUR); if (this.day !== d0) this.ev('midnight');
+    if (Number.isFinite(inp.yaw)) p.yaw = inp.yaw; this.move(dt, inp); this.needs(dt); if (s.phase !== 'play') return; this.stepCrabs(dt); if (s.phase !== 'play') return;
+    this.cd -= dt; this.hurtT -= dt; if (inp.attack) this.swing();
+    if (s.torch > 0 && s.held === 'torch') { const w = this.weather; s.torch -= dt * (w.type === 'storm' ? 1 + 2 * w.k : w.type === 'rain' ? 1 + w.k : 1); if (this.isSwim) s.torch = 0; if (s.torch <= 0) { s.torch = 0; this.take('torch'); if (this.has('torch') && !this.isSwim) s.torch = 240; else s.held = this.bestWeapon(); this.ev('torchout'); this.say(this.isSwim ? 'The water killed your torch.' : s.held === 'torch' ? 'You light another torch.' : 'Your torch burned out.'); } }
+    // using things
+    if (this.tick % 3 === 0 || !this.target) { const T = this.findTarget(), a = this.target; if (!(a && T && a.kind === T.kind && a.n === T.n && a.q === T.q && a.k === T.k && a.to === T.to)) this.hold = 0; this.target = T; }
+    if (inp.use && this.target && this.target.ok && !this.usedUp) { this.hold += dt; if (this.hold >= this.target.time) { this.hold = 0; this.usedUp = this.target.kind !== 'node'; this.use(); this.target = null; } } else if (!inp.use) { this.hold = 0; this.usedUp = false; }
+    this.lightning(dt); this.tides(); if (this.tick % 10 === 0) { this.explore(); this.goals(); }
+  }
+  lightning(dt) { const p = this.s.p, w = this.weather; if (this.strike) { this.strike.t -= dt; if (this.strike.t <= 0) { const q = this.strike; this.strike = null; this.ev('strike', q); if (hyp(q.x - p.x, q.z - p.z) < 6) this.damage(42, 'lightning'); } return; } if (w.type !== 'storm' || w.k < .6) return; this.strikeT -= dt; if (this.strikeT <= 0) { this.strikeT = 7 + this.r() * 6; if (p.y > 22 && this.r() < .5 && !this.shelterNear(p.x, p.z)) { this.strike = { x: p.x, z: p.z, y: p.y, t: 3 }; this.say('Your hair stands on end. Move!', 'bad'); } else this.ev('flash'); } }
+  tides() { // the bell, and the warning when the way home is closing
+    const s = this.s, h = this.clock, p = s.p, r = this.rising; if (this.wasRising !== undefined && r !== this.wasRising && !this.sleep) { this.ev('bell', { rising: r }); if (r) this.say('A bell, far to the north. The tide has turned.', p.y < 0 ? 'warn' : ''); } this.wasRising = r;
+    if (this.sleep) return; this.warnT -= 1 / 60; if (r && p.y < highOf(this.day) && p.y < 1 && this.warnT <= 0 && h > 13 && h < 24) { const m = this.sea - p.y; if (m > -1.1 && m < .6 && hyp(p.x, p.z) > 135) { this.warnT = 40; this.say('The sea is at your heels. Get to high ground.', 'bad'); } }
+  }
+  explore() { const p = this.s.p, q = placeAt(p.x, p.z); this.where = q; if (q && !this.s.visited.includes(q.id) && Math.abs(p.y - heightAt(p.x, p.z)) < 3) { this.s.visited.push(q.id); this.ev('place', { q }); } }
+  goals() { const G = GOALS[this.s.goal]; if (G && G.done(this)) { this.s.goal++; this.ev('goal', { i: this.s.goal, prev: G }); } }
+  unstick() { const p = this.s.p; const b = this.s.structs.find(q => q.id === this.s.bed); const x = b ? b.x : SLIP.x + 6, z = b ? b.z : SLIP.z - 5; Object.assign(p, { x, z, y: heightAt(x, z), vx: 0, vy: 0, vz: 0 }); this.s.t += 1; }
+}
+
+// The first ten minutes, one thing at a time, then the long goal.
+export const GOALS = [
+  { t: 'Gather driftwood and loose stones', h: 'Look at one and hold {use}. Both lie along the beach.', done: g => (g.has('wood', 2) && g.has('stone', 2)) || g.owned('axe') },
+  { t: 'Pull long grass and twist it into cord', h: 'Grass grows up the slope behind the beach. Open your pack with {pack} to craft.', done: g => g.s.seen.cord },
+  { t: 'Make a stone axe', h: '2 driftwood, 2 stone, 1 cord.', done: g => g.owned('axe') },
+  { t: 'Follow the sea out and collect mussels', h: 'The water draws back until 13:00. Mussels cling to the ground it leaves.', done: g => g.has('raw', 3) || g.s.stats.cooked > 0 },
+  { t: 'Build a campfire above tonight\'s high water', h: 'While placing, the outline tells you whether the spot floods.', done: g => g.s.structs.some(q => q.kind === 'fire') },
+  { t: 'Cook your seafood', h: 'Stand by the fire and hold {use}.', done: g => g.s.stats.cooked > 0 },
+  { t: 'Find fresh water', h: 'The Basin is inland, north-west of the beach. Your compass strip shows places you know.', done: g => g.s.visited.includes('basin') },
+  { t: 'Build a lean-to before dark', h: 'High ground is safer. What lives in the sea comes ashore with it.', done: g => g.s.structs.some(q => q.kind === 'leanto' || q.kind === 'hut') || g.day > 1 },
+  { t: 'Sleep until morning', h: 'Rest at your shelter once the light goes.', done: g => g.day > 1 && g.clock >= 5 || g.day > 2 },
+  { t: 'See what stands on the hill above the beach', h: 'Up the ramp from Wreckage Cove.', done: g => g.s.visited.includes('slip') },
+  { t: 'Search the ground the tide uncovers', h: 'Each day it goes out farther. You need 3 iron for a pry bar. Gannet Rock and the flats have some.', done: g => g.has('pry') },
+  { t: 'Rebuild the boat', h: 'Open the boat page to see what is missing.', done: g => g.boatReady },
+  { t: 'Be aboard when the big tide lifts her', h: 'It comes on the night of day 7, then every fourth night. She floats from about 22:30 to 03:30.', done: g => g.s.phase === 'sail' },
+];
+export { HOUR, ITEMS, NODES, RECIPES, STRUCTS, BOAT, PAGES, SLIP, POND, SPAWN, PLACES, CLIMBS, STACKS, heightAt, slopeAt };
