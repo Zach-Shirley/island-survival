@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node tools/serve.mjs 5173",
     "test": "node tests/runs.mjs careful,average,careless 1-3 castaway 19 && node tests/traps.mjs 1 150 && node tests/reach.mjs",
-    "test:page": "node tests/e2e.mjs"
+    "test:page": "node tests/e2e.mjs",
+    "test:full": "node tests/full.mjs 2"
   },
   "devDependencies": {
     "playwright": "^1.66.1",

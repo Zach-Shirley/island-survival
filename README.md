@@ -15,6 +15,8 @@ There is a boat stranded on a hillside, far above the beach. The tides are growi
 Until then, each low tide goes out farther than the last: first kelp flats, then a coral garden, a drowned village, a ship graveyard and, at the lowest ebb, the deep. What you need to rebuild the boat is down there. So is the water, on its way back.
 
 - Gather, craft, cook, and build a camp. When you place something, the game tells you which night the sea will reach it and whether crabs can.
+- **The sea leaves things behind.** Each night's high water drops a line of tide wrack along the shore: wood, fibre, rope and, after higher tides, better finds. Pick through it before the next tide takes it back.
+- **Waiting is short.** Sit down and watch the sea, and hours pass in seconds. You still get hungry, thirsty and cold at the full rate, and you get up if anything comes near.
 - **Tide bells** hang on the sea bed. Ring one and the sea stands still for three hours. That night it comes back faster and a metre higher. One ring a day.
 - Two places are entirely optional: the bones of a whale, and a lighthouse lying on its side. What you carry back from them changes the last voyage.
 - Four needs: health, food, water and warmth.
@@ -40,11 +42,12 @@ Until then, each low tide goes out farther than the last: first kelp flats, then
 | Left click | Use the tool in your hands |
 | Tab | Pack: craft, build, boat, map, journal |
 | F, Q | Eat, drink |
+| Z | Sit and watch the sea: pick how long, and see what it costs first |
 | P or Esc | Pause, controls, settings |
 
 On a touch screen, drag on the left to walk, drag on the right to look, and use the buttons. A mouse and keyboard is better.
 
-A first game is meant to take one to two hours.
+A first game is meant to take one to two hours, more if you go after every bell and both optional places.
 
 ## Run it
 
@@ -61,33 +64,44 @@ To run the checks: `npm install`, then:
 ```
 npm test            # scripted players finish whole games, and nobody gets trapped
 npm run test:page   # real keys, clicks and touch in a real browser
+npm run test:full   # one whole game in the browser with every extra, then the voyage
 ```
 
 The browser check expects Playwright's Chromium on Windows.
 
 ## What was tested
 
-**Whole games by scripted players** (Castaway, 8 islands each, stopped at day 19). Times are play time, without menus.
+**Whole games by scripted players** (Castaway, 12 islands each, stopped at day 19 unless already sailing). Times are play time, without menus.
 
 | Style | Reached the ending | Shortest / middle / longest | Never died |
 |---|---|---|---|
-| Careful | 8 of 8 | 38 / 62 / 107 min | 8 of 8 |
-| Average | 8 of 8 | 35 / 56 / 91 min | 4 of 8 |
-| Average, rings every bell it can | 6 of 8 | 35 / 37 / 53 min | 3 of 8 |
-| Expert | 7 of 8 | 34 / 37 / 89 min | 5 of 8 |
-| Expert, rings bells on the deep days | 8 of 8 | 34 / 50 / 87 min | 2 of 8 |
-| Fights everything, never sleeps | 8 of 8 | 52 / 69 / 103 min | 0 of 8 |
-| Careless | 5 of 8 | 46 / 76 / 117 min | 0 of 8 |
-| Reckless | 4 of 8 | 48 / 84 / 91 min | 0 of 8 |
-| Hides uphill | 0 of 8 | | 0 of 8 |
-| Does nothing | 0 of 8 | | 0 of 8 |
+| Careful | 12 of 12 | 30 / 49 / 96 min | 11 of 12 |
+| Average | 12 of 12 | 26 / 30 / 54 min | 10 of 12 |
+| Average, rings every bell it can | 12 of 12 | 29 / 31 / 76 min | 6 of 12 |
+| Expert | 12 of 12 | 26 / 46 / 80 min | 10 of 12 |
+| Expert, rings bells on the deep days | 12 of 12 | 26 / 48 / 120 min | 9 of 12 |
+| Collects everything: four bells, brace, lens, lit lighthouse | 12 of 12 | 53 / 65 / 82 min | 5 of 12 |
+| Fights everything, never sleeps | 12 of 12 | 40 / 47 / 83 min | 1 of 12 |
+| Careless | 12 of 12 | 33 / 37 / 54 min | 1 of 12 |
+| Reckless | 12 of 12 | 38 / 43 / 77 min | 0 of 12 |
+| Hides uphill | 0 of 12 | | 0 of 12 |
+| Does nothing | 0 of 12 | | 0 of 12 |
 
-- The unfinished runs of the first eight styles ran out of days, not out of chances: the tide returns every fourth night.
-- In One life: careful 8 of 8 finished, average 4 of 8, average with bells 3 of 8, careless 0 of 8.
-- Ringing bells is a trade, not an upgrade: those players tended to finish sooner and died more often.
-- Every bell, whale rib and the lens can be reached from the boat hill and back within one low tide. No scripted player collected all of them in one run.
-- About 400 starting spots across two sets were walked home by real movement. None trapped the player. Two more points turned out to be inside solid rock, where a player cannot stand.
-- A real browser with real keys, clicks and touches: gathering, crafting, building, cooking, menus, pause, mute, picture quality, reload and saves, death, a lost graphics context, ringing a bell, lighting the beacon, sailing, the ending, and phone sizes 375x812 and 812x375.
+**Time spent waiting** (standing about for the tide, night or weather, sitting, and the rest screen), same players and islands before and after sitting and wrack were added:
+
+| Style | Before | After | Longest wait on your feet |
+|---|---|---|---|
+| Careful | 22% | 6% | 282 s, now 34 s |
+| Average | 27% | 10% | 279 s, now 32 s |
+| Expert | 23% | 7% | 282 s, now 30 s |
+| Careless | 34% | 12% | 678 s, now 66 s |
+
+- In One life: careful 11 of 12 finished, average 10 of 12, average with bells 6 of 12, careless 1 of 12.
+- One whole game with every extra was played in a real browser by a scripted player under the normal rules: all four bells, the whalebone brace, the lens and the lit lighthouse, then the voyage in real time and the full ending.
+- Ringing bells is a trade, not an upgrade: those players died more often and did not finish sooner.
+- Every bell, whale rib and the lens can be reached from the boat hill and back within one low tide.
+- About 600 starting spots across three sets were walked home by real movement. The path-finder gave up on three, and the player could walk out of each of those by hand.
+- A real browser with real keys, clicks and touches: gathering, crafting, building, cooking, menus, pause, mute, picture quality, reload and saves, death, a lost graphics context, sitting out a tide, picking through wrack, climbing the rope, ringing a bell, lighting the beacon, sailing, the ending, and phone sizes 375x812 and 812x375.
 - A second AI tester played days 4 and 5 cold. It found a screen that stayed dark after getting up early from a rest, sheets of false foam on flat ground, and silent warnings for cold and for fires in a storm. All are fixed. It read about the bells but never rang one, and it did not reach the voyage.
 - An AI tester played the first day cold. Its report led to the glints on things you can pick up, labels on the tide chart and a clearer mussel goal, among other fixes.
 - About 25 to 35 frames a second at High, 1280x720, on integrated Intel graphics while the computer was busy.

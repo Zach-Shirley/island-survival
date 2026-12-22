@@ -43,3 +43,4 @@ label.set{display:grid;grid-template-columns:150px 1fr 48px;gap:12px;align-items
 
 .waits{display:grid;gap:8px;margin:12px 0}.waits button{display:flex;justify-content:space-between;align-items:center;gap:14px;text-align:left}.waits small{color:var(--dim);text-align:right}
 .atsea #stam,.atsea #hand,.atsea #needs,.atsea #goal{display:none}
+@media(max-width:520px){.waits button{flex-direction:column;align-items:flex-start;gap:2px}.waits button *{text-align:left}}
