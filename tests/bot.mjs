@@ -1,7 +1,7 @@
 // A scripted player. It moves through the real rules with the same inputs a person has: no teleporting, no hidden information beyond the map.
 import { Game, NOINPUT, ITEMS, NODES, RECIPES, STRUCTS, BOAT, SLIP, POND, heightAt, slopeAt, HOUR } from '../src/sim/game.js';
-import { colsNear, segDist, STACKS } from '../src/sim/world.js';
-import { moonTide, seaAt, isKing, highOf, isNight } from '../src/sim/tide.js';
+import { colsNear, segDist, STACKS, BELLS } from '../src/sim/world.js';
+import { isKing, isNight } from '../src/sim/tide.js';
 import { rng, hyp } from '../src/sim/util.js';
 const C = 2, M = 368, O = -M * C / 2; // path grid
 const cellOf = v => Math.max(0, Math.min(M - 1, Math.floor((v - O) / C))), mid = i => O + (i + .5) * C;
@@ -25,6 +25,8 @@ export const STYLES = {
   expert: { slack: 1.05, eatAt: 45, drinkAt: 42, homeAt: 20.2, dither: .06, fight: 1, camp: 'mid', torch: 1, extras: ['jar'] },
   hermit: { slack: 1.6, eatAt: 50, drinkAt: 50, homeAt: 18, dither: .3, fight: 0, camp: 'crown', extras: ['coat', 'jar'], stayHigh: 1 }, // lives on the island, never goes below -3 m
   fighter: { slack: 1.0, eatAt: 40, drinkAt: 40, homeAt: 26, dither: .3, fight: 2, camp: 'low', extras: ['harpoon', 'salve'], nosleep: 1 },
+  ringer: { slack: 1.2, eatAt: 42, drinkAt: 40, homeAt: 19.4, dither: .42, fight: 1, camp: 'mid', extras: ['jar'], rings: 2 }, // average, but rings a bell whenever one is near
+  timely: { slack: 1.05, eatAt: 45, drinkAt: 42, homeAt: 20.2, dither: .06, fight: 1, camp: 'mid', torch: 1, extras: ['jar'], rings: 5 }, // expert, rings on the deep days
   idle: { idle: 1 },
 };
 export class Bot {
@@ -33,7 +35,7 @@ export class Bot {
   get campPos() { return this.o.camp === 'low' ? [24, 98] : this.o.camp === 'crown' ? [30, -58] : [-2, 40]; }
   go(x, z, r, then, o = {}) { const up = this.g.s.p.y > 24, tu = heightAt(x, z) > 24; if (up !== tu && !o.raw) { if (tu && !this.g.has('rope')) return false; const c = up ? [47, -48] : [60, -34.5]; return this.go(c[0], c[1], 1.8, () => this.useNow('climb'), { ...o, raw: 1 }); } const p = path(this.g, this.g.s.p.x, this.g.s.p.z, x, z, o.swim || 6); if (!p) { return false; } this.job = { x, z, r, then, path: p, i: 0, t: 0, ...o }; return true; }
   // hours until the sea covers a height
-  floodIn(h) { const g = this.g; if (!this.ft || Math.abs(this.ft.t - g.s.t) > .1) { this.ft = { t: g.s.t, a: [] }; for (let q = 0; q < 120; q++) this.ft.a.push(seaAt(g.s.seed, g.s.t + q / 10)); } const a = this.ft.a; let q = 0; if (!g.rising) while (q < 60 && a[q] > h + .5) q++; if (q >= 60) q = 0; for (; q < 120; q++) if (a[q] > h + .5) return q / 10; return 12; }
+  floodIn(h) { const g = this.g; if (!this.ft || Math.abs(this.ft.t - g.s.t) > .1) { this.ft = { t: g.s.t, a: [] }; for (let q = 0; q < 120; q++) this.ft.a.push(g.seaIn(g.s.t + q / 10)); } const a = this.ft.a; let q = 0; if (!g.rising) while (q < 60 && a[q] > h + .5) q++; if (q >= 60) q = 0; for (; q < 120; q++) if (a[q] > h + .5) return q / 10; return 12; }
   wants() {
     const g = this.g, s = g.s, w = [], R = (k, id) => w.push({ k: 'craft', id, cost: RECIPES[id].cost, fire: RECIPES[id].fire }), B = (id) => w.push({ k: 'build', id, cost: STRUCTS[id].cost }), P = id => w.push({ k: 'boat', id, cost: g.boatNeed(id) });
     const own = id => g.owned(id), has = k => s.structs.some(q => q.kind === k); const camp = this.campPos;
@@ -61,6 +63,8 @@ export class Bot {
     if (this.job) return;
     if (g.boatReady && kingNight) { this.mark('ready'); if (g.afloat) { if (hyp(p.x - SLIP.x, p.z - SLIP.z) < 4.8) g.castOff(); else this.go(SLIP.x + 3.4, SLIP.z, 1.5, () => g.castOff(), { run: 1, swim: 1 }); return; } if (clk > 17 || clk < 5) { if (hyp(p.x - SLIP.x, p.z - SLIP.z) > 9) this.go(SLIP.x + 5, SLIP.z - 2, 3); else this.idle(2); return; } }
     if (kingNight && !g.boatReady && (clk > 18 || clk < 4)) { const hi = g.has('rope') ? [34, -60] : [-8, -24]; if (hyp(p.x - hi[0], p.z - hi[1]) > 10) { if (g.has('rope') && p.y < 26) this.toCrown(); else this.go(hi[0], hi[1], 6, null, { run: 1 }); } else this.idle(3); return; }
+    // a tide bell in reach on a good day buys three hours on the sea bed
+    if (o.rings && !g.sleep && clk > (o.rings > 1 ? 9 : 12.3) && clk < 15.5 && day >= o.rings) for (const b of BELLS) { const D = hyp(b.x - p.x, b.z - p.z); if (D < (o.rings > 2 ? 60 : 150) && !g.bellCheck(b) && this.floodIn(heightAt(b.x, b.z)) > D / 3 / HOUR && !(this.skipN['b' + b.id] > s.t)) { this.skipN['b' + b.id] = s.t + 5; if (this.go(b.x, b.z + 1.2, 2, () => this.useNow('bell', b), { run: 1 })) return; } }
     // drink
     if (p.water < o.drinkAt && s.sips <= 0) { const a = Math.atan2(p.z - POND.z, p.x - POND.x); if (this.go(POND.x + Math.cos(a) * 9, POND.z + Math.sin(a) * 9, 3, () => this.useNow('pond'))) return; }
     if (p.food < o.eatAt && g.has('raw') && fire && fire.fuel > 0) { this.go(fire.x + 1.6, fire.z, 2.2, () => g.cookAll()); return; }
@@ -88,7 +92,7 @@ export class Bot {
     this.waits = (this.waits || 0) + 1; if (bed && atHome && clk < 17) { if (hyp(bed.x - p.x, bed.z - p.z) > 4) { this.go(bed.x + 1.8, bed.z, 2); return; } if (g.startRest(1)) return; } if (!atHome) { if (this.go(home[0], home[1] + 2, 5)) return; } this.idle(4);
   }
   toCrown() { this.go(34, -60, 5); }
-  homeSpot() { const g = this.g; if (this.o.camp === 'crown') return g.s.structs.some(q => q.kind === 'leanto' && q.y > 24) || g.has('rope') ? this.campPos : [-2, 40]; if (this.o.camp === 'low' && highOf(g.day) > 3.4 && this.style !== 'reckless') return [-2, 40]; return this.campPos; }
+  homeSpot() { const g = this.g; if (this.o.camp === 'crown') return g.s.structs.some(q => q.kind === 'leanto' && q.y > 24) || g.has('rope') ? this.campPos : [-2, 40]; if (this.o.camp === 'low' && g.highAt(g.day) > 3.4 && this.style !== 'reckless') return [-2, 40]; return this.campPos; }
   idle(t) { this.dith = t; }
   useNow(kind, ref) { this.act = { kind, ref, t: 0 }; }
   step(dt) {
@@ -107,7 +111,7 @@ export class Bot {
       g.step(dt, inp); return;
     }
     if (this.dith > 0) { this.dith -= dt; g.step(dt, inp); return; }
-    if (this.act) { const A = this.act; A.t += dt; const T = g.target; let pos = A.kind === 'node' ? [A.ref.x, A.ref.z] : A.kind === 'struct' ? [A.ref.x, A.ref.z] : A.kind === 'pond' ? [POND.x, POND.z] : p.y > 24 || A.from ? [47, -48] : [60, -34]; inp.yaw = Math.atan2(-(pos[0] - p.x), -(pos[1] - p.z)); const d = hyp(pos[0] - p.x, pos[1] - p.z); if (A.kind === 'node' && d > 1.2 && !(T && T.n === A.ref)) { inp.mx = (pos[0] - p.x) / d * .6; inp.mz = (pos[1] - p.z) / d * .6; } if (A.kind === 'node' && g.isSwim && p.y > A.ref.y + 1.5) inp.dive = true; if (T && (T.kind === A.kind) && (!A.ref || T.n === A.ref || T.q === A.ref)) { inp.use = true; } const done = A.kind === 'node' ? g.isTaken(A.ref) : A.kind === 'pond' ? A.t > 1.6 : A.kind === 'climb' ? (A.y0 ??= p.y, Math.abs(p.y - A.y0) > 8) : A.t > .9; if (done || A.t > 9) { if (!done && A.kind === 'node') this.skipN[A.ref.id] = s.t + 5; if (done && A.kind === 'node') this.mark('got-' + A.ref.type); this.act = null; if (this.r() < this.o.dither) this.dith = 1 + this.r() * 4; } g.step(dt, inp); return; }
+    if (this.act) { const A = this.act; A.t += dt; const T = g.target; let pos = A.kind === 'node' || A.kind === 'bell' ? [A.ref.x, A.ref.z] : A.kind === 'struct' ? [A.ref.x, A.ref.z] : A.kind === 'pond' ? [POND.x, POND.z] : p.y > 24 || A.from ? [47, -48] : [60, -34]; inp.yaw = Math.atan2(-(pos[0] - p.x), -(pos[1] - p.z)); const d = hyp(pos[0] - p.x, pos[1] - p.z); if (A.kind === 'node' && d > 1.2 && !(T && T.n === A.ref)) { inp.mx = (pos[0] - p.x) / d * .6; inp.mz = (pos[1] - p.z) / d * .6; } if (A.kind === 'node' && g.isSwim && p.y > A.ref.y + 1.5) inp.dive = true; if (T && (T.kind === A.kind) && (!A.ref || T.n === A.ref || T.q === A.ref || T.b === A.ref)) { inp.use = true; } const done = A.kind === 'node' ? g.isTaken(A.ref) : A.kind === 'pond' || A.kind === 'bell' ? A.t > 1.8 : A.kind === 'climb' ? (A.y0 ??= p.y, Math.abs(p.y - A.y0) > 8) : A.t > .9; if (done || A.t > 9) { if (!done && A.kind === 'node') this.skipN[A.ref.id] = s.t + 5; if (done && A.kind === 'node') this.mark('got-' + A.ref.type); this.act = null; if (this.r() < this.o.dither) this.dith = 1 + this.r() * 4; } g.step(dt, inp); return; }
     if (!this.job) { this.think(); if (!this.job) { g.step(dt, inp); return; } }
     const J = this.job; J.t += dt; this.chk = (this.chk || 0) - dt; if (this.chk <= 0) { this.chk = 1.5; const was = this.job; this.think(); if (!this.job) this.job = was; if (this.job !== was) { g.step(dt, inp); return; } }
     if (hyp(J.x - p.x, J.z - p.z) < J.r) { this.job = null; if (J.then) J.then(); g.step(dt, inp); return; }
@@ -115,10 +119,10 @@ export class Bot {
     this.stT += dt; if (this.stT > 3) { if (hyp(p.x - this.lastP[0], p.z - this.lastP[1]) < .8) { this.stuck++; if (this.stuck > 1) { const n = path(g, p.x, p.z, J.x, J.z); this.stucks++; if (n && this.stuck < 4) { J.path = n; J.i = 0; } else { this.job = null; this.dith = .5; } this.nudge = 1; this.na = this.r() * 6.28; if (this.stuck > 12) this.hard = [p.x, p.z, p.y]; } } else this.stuck = 0; this.lastP = [p.x, p.z]; this.stT = 0; }
     if (this.nudge > 0) { this.nudge -= dt; inp.mx = Math.cos(this.na); inp.mz = Math.sin(this.na); } g.step(dt, inp);
   }
-  sail() { const b = this.g.s.sail; let best = 0, bs = -1e9; for (let a = -1.3; a <= 1.3; a += .1) { let free = 60; for (let d = 4; d < 60; d += 3) { const x = b.x + Math.sin(a) * d, z = b.z + Math.cos(a) * d; if (STACKS.some(c => hyp(c.x - x, c.z - z) < c.r + 4)) { free = d; break; } } const sc = free - Math.abs(a) * 8 - Math.abs(a - b.a) * 3; if (sc > bs) { bs = sc; best = a; } } const lag = this.style === 'careless' || this.style === 'reckless' ? this.r() * .8 - .4 : 0; this.inp.mx = Math.max(-1, Math.min(1, -(best - b.a + lag) * 3)); }
+  sail() { const b = this.g.s.sail, sloppy = this.style === 'careless' || this.style === 'reckless'; this.inp.mz = b.gT < 1.2 && !(sloppy && (b.t * 7 | 0) % 3) ? -1 : 1; let best = 0, bs = -1e9; for (let a = -1.3; a <= 1.3; a += .1) { let free = 60; for (let d = 4; d < 60; d += 3) { const x = b.x + Math.sin(a) * d, z = b.z + Math.cos(a) * d; if (STACKS.some(c => hyp(c.x - x, c.z - z) < c.r + 4)) { free = d; break; } } const sc = free - Math.abs(a) * (b.sT < 2 && !sloppy ? 45 : 8) - Math.abs(a - b.a) * 3; if (sc > bs) { bs = sc; best = a; } } const lag = this.style === 'careless' || this.style === 'reckless' ? this.r() * .8 - .4 : 0; this.inp.mx = Math.max(-1, Math.min(1, -(best - b.a + lag) * 3)); }
 }
 export function play(seed, style, { mode = 'castaway', maxDay = 24, onEvent } = {}) {
   const g = new Game({ seed, mode }), b = new Bot(g, style, seed), dt = 1 / 9, deaths = [], places = {}; let lastY = 0, bad = '';
   while (g.s.phase !== 'won' && g.s.phase !== 'dead' && g.day <= maxDay) { b.step(dt); const p = g.s.p; if (!Number.isFinite(p.x + p.y + p.z)) { bad = 'NaN'; break; } if (g.s.phase === 'play' && p.y < heightAt(p.x, p.z) - .6) bad = bad || `below ground at ${p.x.toFixed(0)},${p.z.toFixed(0)}`; for (const e of g.drain()) { if (e.type === 'dead') deaths.push({ why: e.why, day: e.day, clock: +e.clock.toFixed(1), at: e.shore, min: +(g.s.stats.play / 60).toFixed(0) }); if (e.type === 'place') places[e.q.id] = g.day; onEvent?.(e, g, b); } }
-  return { seed, style, end: g.s.phase, day: g.day, min: +(g.s.stats.play / 60).toFixed(1), deaths, bad, stucks: b.stucks, hard: b.hard, places, ms: b.milestones, stats: g.s.stats, boat: Object.keys(g.s.boat), inv: g.s.inv, g, b };
+  return { seed, style, end: g.s.phase, day: g.day, min: +(g.s.stats.play / 60).toFixed(1), deaths, bad, stucks: b.stucks, hard: b.hard, places, ms: b.milestones, hull: g.s.sail ? Math.round(g.s.sail.hp) : 0, sailT: g.s.sail ? Math.round(g.s.sail.t) : 0, stats: g.s.stats, boat: Object.keys(g.s.boat), inv: g.s.inv, g, b };
 }

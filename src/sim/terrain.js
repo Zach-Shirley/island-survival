@@ -17,6 +17,8 @@ export const PLACES = [
   { id: 'coral', name: 'Coral Garden', x: -206, z: 44, r: 42, blurb: 'It glows a little, even by day.' },
   { id: 'village', name: 'Drowned Village', x: 214, z: 30, r: 42, blurb: 'Someone lived here before the sea did.' },
   { id: 'wrecks', name: 'Ship Graveyard', x: -128, z: 214, r: 46, blurb: 'Every one of them came in on a high tide.' },
+  { id: 'ribs', name: 'The Ribs', x: 172, z: 214, r: 32, blurb: 'It swam here once, over all of this.' },
+  { id: 'lamp', name: 'The Fallen Light', x: 176, z: -196, r: 32, blurb: 'A lighthouse, lying down.' },
   { id: 'deep', name: 'The Bell Deep', x: 26, z: -284, r: 42, blurb: 'The bell that rings when the tide turns.' },
 ];
 export const place = id => PLACES.find(p => p.id === id);
@@ -74,6 +76,9 @@ function shape(x, z) {
   h = pad(h, x, z, -206, 44, 40, -6.0 + 1.1 * noise(x / 8, z / 8, 82), 0.5);
   // ship graveyard
   h = pad(h, x, z, -128, 214, 46, -10.2 + 0.6 * noise(x / 12, z / 12, 83), 0.6);
+  // the Ribs and the Fallen Light: two levelled shelves in the empty corners
+  h = pad(h, x, z, 172, 214, 34, -9.4 + 0.5 * noise(x / 9, z / 9, 85), 0.6);
+  h = pad(h, x, z, 176, -196, 34, -7.4 + 0.4 * noise(x / 9, z / 9, 86), 0.6);
   // the Bell Deep: a bowl with a low island in it
   const dd = Math.hypot(x - 26, z + 284);
   h = lerp(h, lerp(-13.9, -11, smooth(20, 46, dd)), 1 - smooth(36, 56, dd)); h += 0.5 * noise(x / 6, z / 6, 84) * (1 - smooth(30, 50, dd));

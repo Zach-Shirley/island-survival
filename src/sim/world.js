@@ -8,6 +8,14 @@ export const STACKS = [[-46, 236, 7, 19], [58, 214, 6, 17], [6, 268, 8, 21], [-2
 export const HOUSES = [[200, 14, .2, 9, 7], [221, 9, -.1, 8, 7], [237, 24, .5, 8, 8], [196, 36, .1, 8, 6], [219, 34, 1.5, 9, 7], [236, 48, -.3, 9, 7], [205, 55, .9, 8, 7]].map(([x, z, rot, w, d], i) => ({ x, z, rot, w, d, i }));
 export const HULLS = [[-128, 206, .5, 34, 9], [-104, 232, -1.0, 26, 8], [-158, 226, 1.5, 28, 8], [-140, 184, -.3, 20, 6], [-96, 200, 2.2, 18, 6]].map(([x, z, rot, len, wid]) => ({ x, z, rot, len, wid }));
 
+// Four small bells on the sea bed. id doubles as the name of the place each one serves.
+export const BELLS = [['flats', 34, 176, .3], ['coral', -192, 22, 1.2], ['village', 222, 68, -.4], ['wrecks', -124, 246, .1]].map(([id, x, z, rot]) => ({ id, x, z, rot }));
+export const RIBS = { x: 172, z: 214, rot: .5, n: 9 }; // a whale: ribs along local x, skull at the +x end
+export const LAMP = { x: 176, z: -196, rot: -.35, len: 26, r: 3.4 }; // a lighthouse on its side, open at the foot (-x), lamp room at +x
+// The safe water out through the stacks on a big tide, as x for a given z.
+const CHAN = [[56, 14], [160, 15], [222, 24], [262, 33], [284, 34], [318, 8], [352, 6]];
+export const chanX = z => { for (let i = 1; i < CHAN.length; i++) if (z < CHAN[i][0]) { const [a, p] = CHAN[i - 1], [b, q] = CHAN[i], t = Math.max(0, (z - a) / (b - a)), k = t * t * (3 - 2 * t); return p + (q - p) * k; } return 6; };
+
 export function makeWorld(seed) {
   const r = rng(seed * 2654435761 + 11), nodes = [], cols = [];
   const col = (x1, z1, x2, z2, rad, top) => cols.push({ x1, z1, x2, z2, r: rad, top });
@@ -51,6 +59,15 @@ export function makeWorld(seed) {
   // journal pages
   const pg = [[20, 104], [SLIP.x + 5.5, SLIP.z + 3], [-28, 27], [gx - 3, gz + 5], [vx + 2, vz + 14], [-116, 214], [31, -64], [22, -281]];
   pg.forEach(([x, z], i) => put('page', x, z, { page: i }));
+  // added after everything else, so saves from the first version keep their numbering
+  for (const b of BELLS) for (const s of [-1.3, 1.3]) { const a = rot2(b, s, 0), y = heightAt(b.x, b.z); col(a[0], a[1], a[0], a[1], .16, y + 3.4); }
+  for (let i = 0; i < RIBS.n; i++) for (const s of [-1, 1]) { const a = rot2(RIBS, -11 + i * 2.7, s * (2.5 + 1.5 * Math.sin((i + 1) / (RIBS.n + 1) * 3.14))); if ((i * 7 + (s > 0 ? 3 : 0)) % 8 === 2) { put('bone', a[0], a[1]); continue; } col(a[0], a[1], a[0], a[1], .3, heightAt(a[0], a[1]) + 3); }
+  for (const lx of [14.5, 17.5]) { const a = rot2(RIBS, lx, 0); col(a[0], a[1], a[0], a[1], 1.7, heightAt(a[0], a[1]) + 2.4); }
+  for (const [x, z] of [[-14.5, 3], [-13, -3.4]]) put('bone', ...rot2(RIBS, x, z));
+  { const L = LAMP.len / 2, R = LAMP.r; for (const s of [-1, 1]) { wall(LAMP, -L, s * R * .86, -1.6, s * R * .8, .5, 5); wall(LAMP, 1.6, s * R * .8, L, s * R * .74, .5, 5); } wall(LAMP, L + 4.4, -2, L + 4.4, 2, .4, 4); }
+  put('lens', ...rot2(LAMP, LAMP.len / 2 + 2, 0)); put('crate', ...rot2(LAMP, 4.6, 1)); put('crate', ...rot2(LAMP, -6, -1.1)); put('jelly', ...rot2(LAMP, 8, -1.2)); put('jelly', ...rot2(LAMP, -2.6, 1.3)); put('jelly', ...rot2(LAMP, 10.5, 1.1));
+  scatter('fish', 4, 172, 214, 30, -11, -8, 7); scatter('jelly', 4, 172, 214, 30, -11, -8, 7); scatter('crate', 1, 160, 200, 14, -11, -8, 4); scatter('scrap', 5, 176, -196, 32, -9.5, -6, 6); scatter('sponge', 4, 176, -196, 32, -9.5, -6, 6); scatter('mussel', 5, 176, -196, 32, -9.5, -6, 6);
+  [[36.5, 178], rot2(RIBS, 11, 2.4), rot2(LAMP, -LAMP.len / 2 - 2.5, 2.6)].forEach(([x, z], i) => put('page', x, z, { page: 8 + i }));
   const pk = { nodes, cols: cols.filter(c => c.top > -90), seed }; index(pk); return pk;
 }
 export function segDist(c, x, z) { const dx = c.x2 - c.x1, dz = c.z2 - c.z1, L = dx * dx + dz * dz, t = L ? Math.max(0, Math.min(1, ((x - c.x1) * dx + (z - c.z1) * dz) / L)) : 0; return Math.hypot(x - c.x1 - dx * t, z - c.z1 - dz * t); }

@@ -1,9 +1,9 @@
 // The whole game, without drawing. step(dt, input) moves it on; everything else is an action the player can take.
 import { clamp, lerp, smooth, hyp, rng } from './util.js';
 import { heightAt, slopeAt, placeAt, SLIP, POND, SPAWN, CLIMBS, EDGE, HALF, PLACES } from './terrain.js';
-import { makeWorld, colsNear, nodesNear, segDist, STACKS } from './world.js';
+import { makeWorld, colsNear, nodesNear, segDist, STACKS, BELLS, chanX } from './world.js';
 import { ITEMS, NODES, RECIPES, STRUCTS, BOAT, PAGES, HOUR, BASE_LOAD, BASKET_LOAD, NEED_TEXT } from './data.js';
-import { seaAt, weatherAt, dayOf, clockOf, isNight, daylight, isKing, nextKing, peakSea, weatherPlan, moonTide, lowOf, highOf } from './tide.js';
+import { heldTide, weatherAt, dayOf, clockOf, isNight, daylight, isKing, nextKing, weatherPlan } from './tide.js';
 
 export const EYE = 1.62, REACH = 2.9, MAXCLIMB = 1.25;
 export const NOINPUT = () => ({ mx: 0, mz: 0, sprint: false, jump: false, dive: false, use: false, attack: false, yaw: 0, pitch: 0 });
@@ -17,7 +17,7 @@ export class Game {
       v: 1, seed, mode: opts.mode || 'castaway', t: 8, phase: 'play', rs: seed * 31 + 7,
       p: { x: SPAWN.x, z: SPAWN.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: 0, health: 70, food: 60, water: 55, warmth: 62, stamina: 100, breath: 100, wet: .8 },
       inv: {}, sips: 0, held: '', torch: 0, structs: [], sid: 1, taken: {}, packs: [], pages: [], visited: ['cove'], seen: {}, boat: {}, boatIn: {}, beacon: 0, goal: 0, claw: 160,
-      stats: { play: 0, deaths: 0, crabs: 0, gathered: 0, cooked: 0, swum: 0, walked: 0, deepest: 0, slept: 0, swept: 0 }, flags: {}, bed: null, sail: null, cause: '',
+      stats: { play: 0, deaths: 0, crabs: 0, gathered: 0, cooked: 0, swum: 0, walked: 0, deepest: 0, slept: 0, swept: 0, rings: 0, holed: 0 }, flags: {}, bed: null, sail: null, cause: '', bells: [], holds: [], lens: 0,
     };
     this.boot(); this.s.p.y = heightAt(SPAWN.x, SPAWN.z);
   }
@@ -33,11 +33,18 @@ export class Game {
   drain() { const e = this.events; this.events = []; return e; }
 
   // --- readings -------------------------------------------------------------
-  get sea() { if (this._t !== this.s.t) { this._t = this.s.t; this._w = weatherAt(this.s.seed, this._t); this._s = moonTide(this._t) + (this._w.type === 'storm' ? 1.1 * this._w.k : 0); } return this._s; }
+  get sea() { if (this._t !== this.s.t) { this._t = this.s.t; this._w = weatherAt(this.s.seed, this._t); this._s = this.tideAt(this._t) + (this._w.type === 'storm' ? 1.1 * this._w.k : 0); } return this._s; }
+  // The tide without and with storm surge, counting any bell that was rung. Forecasts read these, so they stay true.
+  tideAt(t) { return heldTide(this.s.holds, t); }
+  seaIn(t) { const w = weatherAt(this.s.seed, t); return this.tideAt(t) + (w.type === 'storm' ? 1.1 * w.k : 0); }
+  highAt(d) { return this.tideAt(d * 24 + 1); }
+  lowAt(d) { return this.tideAt((d - 1) * 24 + 13); }
+  peak(n = 24) { let m = -99; for (let q = 0; q <= n; q += .5) m = Math.max(m, this.seaIn(this.s.t + q)); return m; }
+  get held() { const h = this.s.holds.at(-1); return h && this.s.t < h.t + h.n ? h.t + h.n : 0; } // when the sea lets go
   get day() { return dayOf(this.s.t); }
   get clock() { return clockOf(this.s.t); }
   get weather() { this.sea; return this._w; }
-  get rising() { return moonTide(this.s.t + .1) > moonTide(this.s.t); }
+  get rising() { return this.tideAt(this.s.t + .1) > this.tideAt(this.s.t) + 1e-4; }
   has(id, n = 1) { return (this.s.inv[id] || 0) >= n; }
   count(id) { return this.s.inv[id] || 0; }
   get hasAxe() { return this.has('axe') || this.has('ironaxe'); }
@@ -48,17 +55,17 @@ export class Game {
   get swimming() { const p = this.s.p; return this.sea - p.y > 1.3 && this.sea - heightAt(p.x, p.z) > 1.3; }
   get under() { return this.sea > this.s.p.y + EYE + .05; }
   // Height above the sea that crabs will climb to tonight
-  crabReach(t = this.s.t) { return 3 + .32 * Math.min(7, dayOf(t - 8)) - (this.s.beacon > this.s.t ? 1.5 : 0); }
+  crabReach(t = this.s.t) { return 3 + .32 * Math.min(7, dayOf(t - 8)) - (this.s.beacon > this.s.t ? this.s.lens ? 2.5 : 1.5 : 0); }
   fireNear(x, z, r) { return this.s.structs.find(q => q.kind === 'fire' && q.fuel > 0 && hyp(q.x - x, q.z - z) < r); }
   shelterNear(x, z, r = 3) { let b = null; for (const q of this.s.structs) if ((q.kind === 'hut' || q.kind === 'leanto') && hyp(q.x - x, q.z - z) < r) if (!b || q.kind === 'hut') b = q; return b; }
   // How a spot will fare, for the build outline: hours until flooded
-  outlook(x, z, flood = 0) { const h = heightAt(x, z) + flood; const t = this.s.t; for (let q = 0; q < 24 * 8; q += .5) if (seaAt(this.s.seed, t + q) > h) return q; return Infinity; }
+  outlook(x, z, flood = 0) { const h = heightAt(x, z) + flood; const t = this.s.t; for (let q = 0; q < 24 * 8; q += .5) if (this.seaIn(t + q) > h) return q; return Infinity; }
   outlookText(x, z, kind) {
     const f = STRUCTS[kind]?.flood || 0, h = this.outlook(x, z, Math.min(f, 5)), y = heightAt(x, z);
-    if (kind === 'trap') { const pk = peakSea(this.s.seed, this.s.t, 24); return y < pk - .4 ? (y < this.sea ? 'Already under water' : 'Good: the tide will cover this') : 'The tide will not reach here'; }
+    if (kind === 'trap') { const pk = this.peak(); return y < pk - .4 ? (y < this.sea ? 'Already under water' : 'Good: the tide will cover this') : 'The tide will not reach here'; }
     const d = dayOf(this.s.t + h) - this.day, tm = clockOf(this.s.t + h);
     const flood = h === Infinity ? 'Stays dry for days' : h === 0 ? 'Under water now' : d === 0 || (d === 1 && tm < 8) ? 'Floods tonight' : `Dry until ${d === 1 || (d === 2 && tm < 8) ? 'tomorrow night' : 'the night of day ' + (tm < 8 ? this.day + d - 1 : this.day + d)}`;
-    const nightHigh = highOf(this.clock < 6 ? this.day - 1 : this.day); const crab = y < nightHigh + this.crabReach(Math.max(this.s.t, (this.day - 1) * 24 + 20));
+    const nightHigh = this.highAt(this.clock < 6 ? this.day - 1 : this.day); const crab = y < nightHigh + this.crabReach(Math.max(this.s.t, (this.day - 1) * 24 + 20));
     return flood + (h > 0 && crab ? ' · crabs can reach it' : h > 0 ? ' · above the crabs' : '');
   }
 
@@ -135,7 +142,8 @@ export class Game {
     const pd = hyp(p.x - POND.x, p.z - POND.z); if (pd < POND.r - .5 && p.y < POND.y + 1.4) consider(p.x + fx * 1.4, p.y, p.z + fz * 1.4, 0, () => ({ kind: 'pond', label: 'Fresh water', verb: this.sipMax ? 'Drink and fill' : 'Drink', time: .6, ok: true, why: '' }));
     const bd = hyp(p.x - SLIP.x, p.z - SLIP.z); if (bd < 5.2) consider(SLIP.x, p.y, SLIP.z, 2.6, () => ({ kind: 'boat', label: 'The boat', verb: this.boatReady && this.afloat ? 'Cast off' : 'Work on the boat', time: .15, ok: true, why: '' }));
     for (const c of CLIMBS) for (const e of ['foot', 'head']) { const a = c[e]; consider(a[0], heightAt(...a), a[1], .5, () => ({ kind: 'climb', c, to: e === 'foot' ? 'head' : 'foot', label: e === 'foot' ? 'Cliff to the Crown' : 'Way down', verb: e === 'foot' ? 'Climb' : 'Climb down', time: 1.2, ok: e === 'head' || this.has('rope'), why: e === 'head' || this.has('rope') ? '' : 'Needs a climbing rope' })); }
-    consider(38, heightAt(38, -66), -66, .8, () => ({ kind: 'beacon', label: 'The old beacon', verb: 'Light it', sub: this.s.beacon > this.s.t ? 'Burning' : '4 timber, 3 resin', time: 1.5, ok: this.s.beacon <= this.s.t && this.has('timber', 4) && this.has('resin', 3), why: this.s.beacon > this.s.t ? 'Burning until morning' : 'Needs 4 timber and 3 resin' }));
+    consider(38, heightAt(38, -66), -66, .8, () => { if (this.has('lens')) return { kind: 'beacon', lens: 1, label: 'The old beacon', verb: 'Set the lens', time: 1.5, ok: true, why: '' }; const [a, b] = this.beaconCost, on = this.s.beacon > this.s.t; return { kind: 'beacon', label: this.s.lens ? 'The great light' : 'The old beacon', verb: 'Light it', sub: `${a} timber, ${b} resin`, time: 1.5, ok: !on && this.has('timber', a) && this.has('resin', b), why: on ? 'Burning until morning' : `Needs ${a} timber and ${b} resin` }; });
+    for (const b of BELLS) consider(b.x, heightAt(b.x, b.z), b.z, .5, () => { const why = this.bellCheck(b); return { kind: 'bell', b, label: 'Tide bell', verb: 'Ring', sub: `Holds the sea for ${this.holdFor} hours. Tonight's tide comes 1 m higher.`, time: 1.3, ok: !why, why }; });
     return best;
   }
   use(T = this.target) { // finished holding
@@ -143,7 +151,9 @@ export class Game {
     if (T.kind === 'node') return this.gather(T.n);
     if (T.kind === 'pond') { p.water = Math.min(100, p.water + 40); s.sips = this.sipMax; this.ev('drink'); if (this.sipMax) this.ev('fill'); return true; }
     if (T.kind === 'climb') { const a = T.c[T.to]; p.x = a[0]; p.z = a[1]; p.y = heightAt(...a); p.vx = p.vy = p.vz = 0; this.ev('climb'); return true; }
-    if (T.kind === 'beacon') { this.take('timber', 4); this.take('resin', 3); s.beacon = (this.clock < 7 ? this.day - 1 : this.day) * 24 + 7; this.ev('beacon'); this.say('The beacon catches. Crabs keep lower while it burns, and the reef will show its edges.'); return true; }
+    if (T.kind === 'bell') return this.ring(T.b);
+    if (T.kind === 'beacon' && T.lens) { this.take('lens'); s.lens = 1; this.ev('fit', {}); this.say('The glass settles as if it had never left. Light it, and it will throw a road across the reef.', 'good'); return true; }
+    if (T.kind === 'beacon') { this.take('timber', this.beaconCost[0]); this.take('resin', this.beaconCost[1]); s.beacon = (this.clock < 7 ? this.day - 1 : this.day) * 24 + 7; this.ev('beacon'); this.say('The beacon catches. Crabs keep lower while it burns, and the reef will show its edges.'); return true; }
     if (T.kind === 'pack') { let all = true; for (const id of Object.keys(T.k.items)) { const k = this.give(id, T.k.items[id]); T.k.items[id] -= k; if (T.k.items[id] <= 0) delete T.k.items[id]; else all = false; } if (all) s.packs.splice(s.packs.indexOf(T.k), 1); else this.say('Too heavy to take it all.', 'warn'); return true; }
     if (T.kind === 'boat') { if (this.boatReady && this.afloat) return this.castOff(); this.ev('open', { panel: 'boat' }); return true; }
     if (T.kind === 'struct') {
@@ -157,6 +167,14 @@ export class Game {
       return true;
     }
   }
+  // --- tide bells -----------------------------------------------------------
+  get beaconCost() { return this.s.lens ? [2, 1] : [4, 3]; }
+  get holdFor() { return this.s.bells.length >= BELLS.length ? 4 : 3; }
+  bellCheck(b) { const h = this.clock, l = this.s.holds.at(-1); if (l && dayOf(l.t) === this.day) return 'The sea will not listen twice in a day'; if (h < 7 || h > 18) return 'The sea only listens by daylight'; return this.sea > heightAt(b.x, b.z) + 1.1 ? 'The water smothers it' : ''; }
+  ring(b) {
+    if (this.bellCheck(b)) return false; const s = this.s, first = !s.bells.includes(b.id); if (first) s.bells.push(b.id); const n = this.holdFor; s.holds = [...s.holds.filter(h => s.t - h.t < 30), { t: s.t, lv: this.tideAt(s.t), n }]; this._t = NaN; this.wasRising = false; s.flags.held = 1; s.stats.rings++; this.ev('ring', { b, first });
+    if (first && s.bells.length === BELLS.length) this.say('All four have rung. Far to the north the great bell answers, and something under the sea answers that.', 'good'); else this.say(`The sea stops where it is. ${n} hours. Tonight it will come a metre higher.`, 'good'); return true;
+  }
   gather(n) {
     const N = NODES[n.type], s = this.s; let got = 0, tried = 0;
     if (n.type === 'page') { s.taken[n.id] = -1; s.pages.push(n.page); this.ev('page', { i: n.page }); return true; }
@@ -167,7 +185,7 @@ export class Game {
   }
 
   // --- boat ----------------------------------------------------------------
-  get boatReady() { return Object.keys(BOAT).every(k => this.s.boat[k]); }
+  get boatReady() { return Object.keys(BOAT).every(k => BOAT[k].opt || this.s.boat[k]); }
   get afloat() { return this.sea > SLIP.y + .9; }
   // Parts take materials a little at a time, so nobody has to carry a whole hull up the hill.
   boatNeed(k) { const o = {}, d = this.s.boatIn[k] || {}; for (const [i, n] of Object.entries(BOAT[k].cost)) if (n > (d[i] || 0)) o[i] = n - (d[i] || 0); return o; }
@@ -175,21 +193,29 @@ export class Game {
   fit(k) {
     if (this.fitCheck(k)) return false; const need = this.boatNeed(k), d = this.s.boatIn[k] ||= {}; for (const i in need) { const n = Math.min(need[i], this.count(i)); if (n > 0) { this.take(i, n); d[i] = (d[i] || 0) + n; } }
     const done = !Object.keys(this.boatNeed(k)).length; if (done) this.s.boat[k] = true; this.ev('fit', { k, done });
-    if (done && this.boatReady) this.say(isKing(this.day) ? 'She is ready. The big tide comes tonight.' : `She is ready. The next big tide is the night of day ${nextKing(this.day)}.`, 'good'); return true;
+    if (done && BOAT[k].opt) this.say('She rings like a drum when you knock on her. She will take a beating now.', 'good'); else if (done && this.boatReady) this.say(isKing(this.day) ? 'She is ready. The big tide comes tonight.' : `She is ready. The next big tide is the night of day ${nextKing(this.day)}.`, 'good'); return true;
   }
-  castOff() { if (!this.boatReady || !this.afloat) return false; this.s.phase = 'sail'; this.s.sail = { x: SLIP.x, z: SLIP.z + 4, a: 0, v: 1, hp: 100, t: 0 }; this.crabs = []; this.ev('castoff'); return true; }
+  castOff() { if (!this.boatReady || !this.afloat) return false; this.s.phase = 'sail'; this.s.sail = { x: SLIP.x, z: SLIP.z + 4, a: 0, v: 1, hp: this.hullMax, t: 0, gT: 9, sT: 15, beat: 0 }; this.crabs = []; this.ev('castoff'); return true; }
+  get hullMax() { return this.s.boat.brace ? 150 : 100; }
+  get lit() { return !!this.s.lens && this.s.beacon > this.s.t; }        // the lens throws a road through the stacks
+  get whale() { return this.s.bells.length >= BELLS.length; }            // all four bells: it waits for you, and the water behind it is calmer
   stepSail(dt, inp) {
     const b = this.s.sail, p = this.s.p; b.t += dt; const turn = clamp(inp.mx, -1, 1);
     // heading 0 is south; wind is from the north, so running south is fastest
-    b.a -= turn * dt * .75; const run = .72 + .28 * Math.cos(b.a), want = (inp.mz < -.2 ? 2.2 : 6.6) * run; b.v += (want - b.v) * dt * .6;
+    b.a -= turn * dt * .75; const run = .72 + .28 * Math.cos(b.a), eased = inp.mz < -.2, want = (eased ? 2 : 4.3) * run; b.v += (want - b.v) * dt * .6;
     b.x += Math.sin(b.a) * b.v * dt; b.z += Math.cos(b.a) * b.v * dt; const sea = this.sea; b.y = sea;
-    const drift = Math.sin(b.t * .31 + this.s.seed) * .9; b.x += drift * dt;
+    const calm = this.whale ? .5 : 1, drift = Math.sin(b.t * .31 + this.s.seed) * .8 * calm;
+    // gusts: warned, then they heel her over unless the sail is eased
+    b.gT -= dt; if (b.gT < 2.4 && !b.gw) { b.gw = 1; this.ev('gustwarn'); this.say(b.gn ? 'Gust coming. {ease}.' : 'Dark water ahead: a gust. {ease} to spill the wind.', 'warn'); b.gn = 1; } const blow = b.gT < 0; if (blow) { if (!eased) { b.hp -= 5.5 * dt; b.x += dt * 1.6 * Math.sign(drift || 1); } if (b.gT < -2.2) { b.gT = 11 + this.r() * 7; b.gw = 0; } } if (blow && !b.gb) this.ev('gust'); b.gb = blow; b.heel = (b.heel || 0) + ((blow ? eased ? .12 : .42 : .05) - (b.heel || 0)) * Math.min(1, dt * 2.5);
+    // long swells from the south: take them on the bow
+    b.sT -= dt; if (b.sT < 3.2 && !b.sw) { b.sw = 1; this.ev('swellwarn'); if (!b.sn) { b.sn = 1; this.say('A swell is coming. Point her south, straight at it.', 'warn'); } } if (b.sT < 0) { const side = Math.abs(Math.sin(b.a)); this.ev('swell', { side }); if (side > .6) { b.hp -= 14 * side; b.v *= .4; this.ev('hull', { dmg: 9 }); this.say('It caught her on the side.', 'bad'); } b.sT = (14 + this.r() * 7) / calm ** .5; b.sw = 0; }
+    { const L = [[84, 'The beach where you woke is twelve metres down.'], [150, this.whale ? 'Something vast turns under the keel, and goes ahead of you.' : 'The bell is still ringing, under all of this.'], [196, this.lit ? 'The great light finds the reef. Follow the bright road.' : 'The stacks. Go slowly if you have to.'], [306, 'The last of the stacks. Open water.']][b.beat || 0]; if (L && b.z > L[0]) { b.beat = (b.beat || 0) + 1; this.say(L[1], ''); this.ev('beat', { i: b.beat }); } } b.x += drift * dt;
     for (const c of colsNear(this.world, b.x, b.z)) { if (c.top < sea - .6) continue; const d = segDist(c, b.x, b.z), m = c.r + 1.7; if (d < m) { const nx = b.x - (c.x1 + c.x2) / 2, nz = b.z - (c.z1 + c.z2) / 2, L = hyp(nx, nz) || 1, hit = Math.max(1, b.v); b.x += nx / L * (m - d + .3); b.z += nz / L * (m - d + .3); const dmg = hit * 5; b.hp -= dmg; b.v = 1; this.ev('hull', { dmg }); } }
     const gd = heightAt(b.x, b.z); if (sea - gd < .7) { b.hp -= 16 * dt; b.v *= 1 - dt * 2; if (!b.scr) { b.scr = 1; this.ev('hull', { dmg: 5 }); this.say('She is scraping the ground. Steer for deep water.', 'warn'); } } else b.scr = 0;
     p.x = b.x; p.z = b.z; p.y = sea + .5; p.vx = p.vz = p.vy = 0; p.warmth = Math.max(35, p.warmth);
     if (hyp(b.x, b.z) > 340) { this.s.phase = 'won'; this.s.stats.wonDay = this.day; this.ev('won'); return; }
     if (b.hp <= 0) { // never the end of the run: she washes back up with the hull holed
-      this.s.phase = 'play'; this.s.sail = null; delete this.s.boat.planks; delete this.s.boat.stores; this.s.boatIn.planks = { timber: 8, resin: 5, iron: 4 }; this.s.boatIn.stores = { dried: 3 }; this.say('The reef holed her. The tide carries you both back up the hill. She needs patching and fresh stores.', 'bad'); this.ev('wrecked'); Object.assign(p, { x: SLIP.x + 5, z: SLIP.z - 6, y: heightAt(SLIP.x + 5, SLIP.z - 6), health: Math.max(30, p.health - 20) }); this.skip(((31 - this.clock) % 24) || 24); }
+      this.s.phase = 'play'; this.s.sail = null; delete this.s.boat.planks; delete this.s.boat.stores; this.s.boatIn.planks = { timber: 8, resin: 5, iron: 4 }; this.s.boatIn.stores = { dried: 3 }; this.say('The reef holed her. The tide carries you both back up the hill. She needs patching and fresh stores.', 'bad'); this.s.stats.holed++; this.ev('wrecked'); Object.assign(p, { x: SLIP.x + 5, z: SLIP.z - 6, y: heightAt(SLIP.x + 5, SLIP.z - 6), health: Math.max(30, p.health - 20) }); this.skip(((31 - this.clock) % 24) || 24); }
   }
 
   // --- time ----------------------------------------------------------------
@@ -326,8 +352,8 @@ export class Game {
   }
   lightning(dt) { const p = this.s.p, w = this.weather; if (this.strike) { this.strike.t -= dt; if (this.strike.t <= 0) { const q = this.strike; this.strike = null; this.ev('strike', q); if (hyp(q.x - p.x, q.z - p.z) < 6) this.damage(42, 'lightning'); } return; } if (w.type !== 'storm' || w.k < .6) return; this.strikeT -= dt; if (this.strikeT <= 0) { this.strikeT = 7 + this.r() * 6; if (p.y > 22 && this.r() < .5 && !this.shelterNear(p.x, p.z)) { this.strike = { x: p.x, z: p.z, y: p.y, t: 3 }; this.say('Your hair stands on end. Move!', 'bad'); } else this.ev('flash'); } }
   tides() { // the bell, and the warning when the way home is closing
-    const s = this.s, h = this.clock, p = s.p, r = this.rising; if (this.wasRising !== undefined && r !== this.wasRising && !this.sleep) { this.ev('bell', { rising: r }); if (r) this.say('A bell, far to the north. The tide has turned.', p.y < 0 ? 'warn' : ''); } this.wasRising = r;
-    if (this.sleep) return; this.warnT -= 1 / 60; if (r && p.y < highOf(this.day) && p.y < 1 && this.warnT <= 0 && h > 13 && h < 24) { const m = this.sea - p.y; if (m < .6 && seaAt(this.s.seed, this.s.t + 1.2) > p.y - .1 && hyp(p.x, p.z) > 135) { this.warnT = 40; this.say('The sea is at your heels. Get to high ground.', 'bad'); } }
+    const s = this.s, h = this.clock, p = s.p, r = this.rising; if (this.wasRising !== undefined && r !== this.wasRising && !this.sleep) { this.ev('bell', { rising: r }); if (r) this.say(s.flags.held ? 'The bell. The sea lets go, and it is coming back fast.' : 'A bell, far to the north. The tide has turned.', p.y < 0 ? 'warn' : ''); if (r) s.flags.held = 0; } this.wasRising = r;
+    if (this.sleep) return; this.warnT -= 1 / 60; if (r && p.y < this.highAt(this.day) && p.y < 1 && this.warnT <= 0 && h > 13 && h < 24) { const m = this.sea - p.y; if (m < .6 && this.seaIn(this.s.t + 1.2) > p.y - .1 && hyp(p.x, p.z) > 135) { this.warnT = 40; this.say('The sea is at your heels. Get to high ground.', 'bad'); } }
   }
   omens() { // the morning sky always gives fair warning
     const d = this.day, h = this.clock; if (h < 8 || h > 12 || this.s.flags.omen === d || d < 2) return; this.s.flags.omen = d; if (isKing(d)) return this.say('The air is dead still. The big tide comes tonight. Nothing below the Crown will stay dry.', 'warn'); const w = weatherPlan(this.s.seed, d)[0]; if (!w || w.type === 'fog') return;
@@ -353,4 +379,4 @@ export const GOALS = [
   { t: 'Rebuild the boat', h: 'Open the boat page to see what is missing.', done: g => g.boatReady },
   { t: 'Be aboard when the big tide lifts her', h: 'It comes on the night of day 7, then every fourth night. She floats from about 22:30 to 03:30.', done: g => g.s.phase === 'sail' },
 ];
-export { HOUR, ITEMS, NODES, RECIPES, STRUCTS, BOAT, PAGES, SLIP, POND, SPAWN, PLACES, CLIMBS, STACKS, heightAt, slopeAt };
+export { HOUR, ITEMS, NODES, RECIPES, STRUCTS, BOAT, PAGES, SLIP, POND, SPAWN, PLACES, CLIMBS, STACKS, BELLS, chanX, heightAt, slopeAt };

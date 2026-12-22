@@ -14,6 +14,11 @@ export function moonTide(t) {
   const a = highOf(d - 1), b = lowOf(d), c = highOf(d), k = v => .5 - .5 * Math.cos(Math.PI * v);
   return f < 1 ? lerp(a, b, k(f)) : lerp(b, c, k(f - 1));
 }
+// A rung tide bell holds the sea still for n hours. The held water then comes back fast, and a metre higher that night.
+export function heldTide(holds, t) {
+  let v = moonTide(t); for (const h of holds) { const q = t - h.t; if (q < 0 || q > 30) continue; const end = dayOf(h.t) * 24 + 7, m = Math.min(v, h.lv), surge = smooth(h.t + h.n, h.t + h.n + 5, t) * (1 - smooth(end - 4, end, t)); v = q < h.n ? m : lerp(m, v + surge, smooth(h.n, h.n + 3, q)); }
+  return v;
+}
 const TYPES = ['clear', 'rain', 'fog', 'heat', 'storm'];
 const cache = new Map();
 export function weatherPlan(seed, d) { // spans of weather that start on day d, hours from that day's midnight
