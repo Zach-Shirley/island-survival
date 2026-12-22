@@ -7,7 +7,7 @@ const C = 2, M = 368, O = -M * C / 2; // path grid
 const cellOf = v => Math.max(0, Math.min(M - 1, Math.floor((v - O) / C))), mid = i => O + (i + .5) * C;
 let base = null; const grid = w => { if (base) return base; base = { h: new Float32Array(M * M), b: new Uint8Array(M * M) }; for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const x = mid(i), z = mid(j); base.h[j * M + i] = heightAt(x, z); } return base; };
 const blockCache = new WeakMap();
-const blocks = w => { let b = blockCache.get(w); if (b) return b; b = new Uint8Array(M * M); for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const x = mid(i), z = mid(j); for (const c of colsNear(w, x, z)) if (segDist(c, x, z) < c.r + .55) { b[j * M + i] = 1; break; } if (hyp((x - SLIP.x) / 1.7, (z - SLIP.z) / 3.9) < 1.2) b[j * M + i] = 1; } blockCache.set(w, b); return b; };
+const blocks = w => { let b = blockCache.get(w); if (b) return b; b = new Uint8Array(M * M); for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const x = mid(i), z = mid(j); for (const c of colsNear(w, x, z)) if (segDist(c, x, z) < c.r + (c.r < .35 && c.top < 0 ? .72 : .55)) { b[j * M + i] = 1; break; } if (hyp((x - SLIP.x) / 1.7, (z - SLIP.z) / 3.9) < 1.2) b[j * M + i] = 1; } blockCache.set(w, b); return b; };
 const G = new Float32Array(M * M), F = new Int32Array(M * M), S = new Int32Array(M * M); const HF = new Float32Array(M * M * 9), HN = new Int32Array(M * M * 9), Cl = new Int32Array(M * M); let stamp = 0;
 export function path(g, x0, z0, x1, z1, swimCost = 6) {
   const { h } = grid(), b = blocks(g.world), sea = g.sea; stamp++; const s = cellOf(z0) * M + cellOf(x0), e = cellOf(z1) * M + cellOf(x1); if (s === e) return [[x1, z1]];
@@ -31,7 +31,7 @@ export class Bot {
   constructor(g, style, seed = 1) { this.g = g; this.o = { ...STYLES[style] }; this.style = style; this.r = rng(seed * 77 + 3); this.inp = NOINPUT(); this.job = null; this.dith = 0; this.skipN = {}; this.log = []; this.stuck = 0; this.milestones = {}; this.lastP = [0, 0]; this.stT = 0; this.stucks = 0; this.spells = { night: 0 }; }
   mark(k) { if (!this.milestones[k]) this.milestones[k] = { day: this.g.day, clock: +this.g.clock.toFixed(1), min: +(this.g.s.stats.play / 60).toFixed(1) }; }
   get campPos() { return this.o.camp === 'low' ? [24, 98] : this.o.camp === 'crown' ? [30, -58] : [-2, 40]; }
-  go(x, z, r, then, o = {}) { const p = path(this.g, this.g.s.p.x, this.g.s.p.z, x, z, o.swim || 6); if (!p) { return false; } this.job = { x, z, r, then, path: p, i: 0, t: 0, ...o }; return true; }
+  go(x, z, r, then, o = {}) { const up = this.g.s.p.y > 24, tu = heightAt(x, z) > 24; if (up !== tu && !o.raw) { if (tu && !this.g.has('rope')) return false; const c = up ? [47, -48] : [60, -34.5]; return this.go(c[0], c[1], 1.8, () => this.useNow('climb'), { ...o, raw: 1 }); } const p = path(this.g, this.g.s.p.x, this.g.s.p.z, x, z, o.swim || 6); if (!p) { return false; } this.job = { x, z, r, then, path: p, i: 0, t: 0, ...o }; return true; }
   // hours until the sea covers a height
   floodIn(h) { const g = this.g; if (!this.ft || Math.abs(this.ft.t - g.s.t) > .1) { this.ft = { t: g.s.t, a: [] }; for (let q = 0; q < 120; q++) this.ft.a.push(seaAt(g.s.seed, g.s.t + q / 10)); } const a = this.ft.a; for (let q = 0; q < 120; q++) if (a[q] > h + .5) return q / 10; return 12; }
   wants() {
@@ -86,7 +86,7 @@ export class Bot {
     // nothing open yet: wait for the tide near shelter, resting
     this.waits = (this.waits || 0) + 1; if (bed && atHome && clk < 17) { if (hyp(bed.x - p.x, bed.z - p.z) > 4) { this.go(bed.x + 1.8, bed.z, 2); return; } if (g.startRest(1)) return; } if (!atHome) { if (this.go(home[0], home[1] + 2, 5)) return; } this.idle(4);
   }
-  toCrown() { this.go(60, -34.5, 1.8, () => this.useNow('climb')); }
+  toCrown() { this.go(34, -60, 5); }
   homeSpot() { const g = this.g; if (this.o.camp === 'crown') return g.s.structs.some(q => q.kind === 'leanto' && q.y > 24) || g.has('rope') ? this.campPos : [-2, 40]; if (this.o.camp === 'low' && highOf(g.day) > 3.4 && this.style !== 'reckless') return [-2, 40]; return this.campPos; }
   idle(t) { this.dith = t; }
   useNow(kind, ref) { this.act = { kind, ref, t: 0 }; }
@@ -106,7 +106,7 @@ export class Bot {
       g.step(dt, inp); return;
     }
     if (this.dith > 0) { this.dith -= dt; g.step(dt, inp); return; }
-    if (this.act) { const A = this.act; A.t += dt; const T = g.target; let pos = A.kind === 'node' ? [A.ref.x, A.ref.z] : A.kind === 'struct' ? [A.ref.x, A.ref.z] : A.kind === 'pond' ? [POND.x, POND.z] : [47, -48]; inp.yaw = Math.atan2(-(pos[0] - p.x), -(pos[1] - p.z)); const d = hyp(pos[0] - p.x, pos[1] - p.z); if (A.kind === 'node' && d > 1.2 && !(T && T.n === A.ref)) { inp.mx = (pos[0] - p.x) / d * .6; inp.mz = (pos[1] - p.z) / d * .6; } if (A.kind === 'node' && g.isSwim && p.y > A.ref.y + 1.5) inp.dive = true; if (T && (T.kind === A.kind) && (!A.ref || T.n === A.ref || T.q === A.ref)) { inp.use = true; } const done = A.kind === 'node' ? g.isTaken(A.ref) : A.kind === 'pond' ? A.t > 1.6 : A.kind === 'climb' ? p.y > 26 : A.t > .9; if (done || A.t > 9) { if (!done && A.kind === 'node') this.skipN[A.ref.id] = s.t + 5; if (done && A.kind === 'node') this.mark('got-' + A.ref.type); this.act = null; if (this.r() < this.o.dither) this.dith = 1 + this.r() * 4; } g.step(dt, inp); return; }
+    if (this.act) { const A = this.act; A.t += dt; const T = g.target; let pos = A.kind === 'node' ? [A.ref.x, A.ref.z] : A.kind === 'struct' ? [A.ref.x, A.ref.z] : A.kind === 'pond' ? [POND.x, POND.z] : p.y > 24 || A.from ? [47, -48] : [60, -34]; inp.yaw = Math.atan2(-(pos[0] - p.x), -(pos[1] - p.z)); const d = hyp(pos[0] - p.x, pos[1] - p.z); if (A.kind === 'node' && d > 1.2 && !(T && T.n === A.ref)) { inp.mx = (pos[0] - p.x) / d * .6; inp.mz = (pos[1] - p.z) / d * .6; } if (A.kind === 'node' && g.isSwim && p.y > A.ref.y + 1.5) inp.dive = true; if (T && (T.kind === A.kind) && (!A.ref || T.n === A.ref || T.q === A.ref)) { inp.use = true; } const done = A.kind === 'node' ? g.isTaken(A.ref) : A.kind === 'pond' ? A.t > 1.6 : A.kind === 'climb' ? (A.y0 ??= p.y, Math.abs(p.y - A.y0) > 8) : A.t > .9; if (done || A.t > 9) { if (!done && A.kind === 'node') this.skipN[A.ref.id] = s.t + 5; if (done && A.kind === 'node') this.mark('got-' + A.ref.type); this.act = null; if (this.r() < this.o.dither) this.dith = 1 + this.r() * 4; } g.step(dt, inp); return; }
     if (!this.job) { this.think(); if (!this.job) { g.step(dt, inp); return; } }
     const J = this.job; J.t += dt; this.chk = (this.chk || 0) - dt; if (this.chk <= 0) { this.chk = 1.5; const was = this.job; this.think(); if (!this.job) this.job = was; if (this.job !== was) { g.step(dt, inp); return; } }
     if (hyp(J.x - p.x, J.z - p.z) < J.r) { this.job = null; if (J.then) J.then(); g.step(dt, inp); return; }

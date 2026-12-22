@@ -1,0 +1,8 @@
+// Drop the player at many random dry and shallow spots and check they can walk, with real movement, back to the slipway.
+import { Game, NOINPUT, heightAt, SLIP } from '../src/sim/game.js'; import { path } from './bot.mjs'; import { rng, hyp } from '../src/sim/util.js';
+const r = rng(+process.argv[2] || 1), N = +process.argv[3] || 220, bad = []; let tot = 0; const g = new Game({ seed: 4 }); g.god = 1;
+for (let i = 0; i < N; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 340, x = Math.cos(a) * d, z = Math.sin(a) * d; const h = heightAt(x, z); g.s.t = 6 * 24 + 12.5; g.crabs = []; if (g.sea > h) continue; const p = g.s.p; Object.assign(p, { x, z, y: h, vx: 0, vy: 0, vz: 0, health: 100, food: 90, water: 90, warmth: 90 }); g.s.claw = 0; tot++;
+  let P = path(g, x, z, SLIP.x + 7, SLIP.z - 5), i2 = 0, t = 0; if (h > 24) { continue; } if (!P) { bad.push(['nopath', x | 0, z | 0, h.toFixed(1)]); continue; } const inp = NOINPUT(); let lx = x, lz = z, st = 0, ok = false;
+  for (; t < 170; t += .1) { g.s.t = 6 * 24 + 12.5; if (hyp(p.x - SLIP.x - 7, p.z - SLIP.z + 5) < 3) { ok = true; break; } while (i2 < P.length - 1 && hyp(P[i2][0] - p.x, P[i2][1] - p.z) < 1.8) i2++; const q = P[i2], L = hyp(q[0] - p.x, q[1] - p.z) || 1; inp.mx = (q[0] - p.x) / L; inp.mz = (q[1] - p.z) / L; g.step(.1, inp); if ((st += .1) > 4) { if (hyp(p.x - lx, p.z - lz) < .5) break; lx = p.x; lz = p.z; st = 0; } }
+  if (!ok) bad.push(['stuck', x | 0, z | 0, 'at', p.x.toFixed(1), p.z.toFixed(1), p.y.toFixed(1), 'next', P[i2].map(v => v.toFixed(1)).join()]); }
+console.log('checked', tot, 'failed', bad.length); bad.slice(0, 20).forEach(b => console.log(b.join(' ')));
