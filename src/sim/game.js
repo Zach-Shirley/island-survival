@@ -200,8 +200,8 @@ export class Game {
     const h = this.s.pen; if (h.st !== 'shut') return false; if (this.penLevel) { this.take('crank'); h.st = 'free'; h.day = this.day; this.calf = { ...this.calfPos(), yaw: 0, out: 0, near: 0 }; this.calf.x = PEN.x - 8; this.ev('gate', { free: 1 }); this.say('The gate lifts. For a while nothing happens. Then something goes past you, very fast, and the chain runs out and the gate falls shut behind it.', 'good'); }
     else { this.take('crank'); h.st = 'open'; h.lv = PEN.lv; h.day = this.day; this.ev('gate', {}); this.say('The gate drags up and the harbour goes out through it, roaring. In the last deep pool something turns on its side and looks at you.', 'warn'); } return true;
   }
-  // Where it is while the gate is shut: circling, or right under your feet if you are out on the net.
-  calfPos() { const h = this.s.pen, p = this.s.p, a = this.s.t * 30 * .13; if (h.st === 'open') return { x: PEN.x + 1, z: PEN.z, y: PEN.dry - .9, yaw: .7 }; return { x: PEN.x + Math.cos(a) * 14, z: PEN.z + Math.sin(a) * 14, y: PEN.lv - 1.7 - Math.sin(this.s.t * 9) * .7, yaw: -a }; }
+  // Where it is while the gate is shut: going round, just under the net.
+  calfPos() { const h = this.s.pen, p = this.s.p, a = this.s.t * 30 * .13; if (h.st === 'open') return { x: PEN.x + 1, z: PEN.z, y: PEN.dry - .5, yaw: .7 }; return { x: PEN.x + Math.cos(a) * 14, z: PEN.z + Math.sin(a) * 14, y: PEN.lv - 1 - Math.sin(this.s.t * 9) * .55, yaw: -a }; }
   stepPen(dt) {
     const s = this.s, h = s.pen, p = s.p, sea = this.sea, d = penD(p.x, p.z), dh = Math.max(0, s.t - this.penT); this.penT = s.t;
     if (d < 32 && !s.flags.pen && h.st === 'shut' && p.y > PEN.top - 1 && sea < PEN.top + 1) { s.flags.pen = 1; this.say('It is still full. A net lies across it, and under the net something the size of a boat goes round, and round.', ''); this.ev('calf'); }

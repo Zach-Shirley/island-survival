@@ -7,16 +7,17 @@ import { clockOf, daylight, isKing, dayOf, growth } from '../sim/tide.js';
 const C = h => new THREE.Color(h), V = (x, y, z) => new THREE.Vector3(x, y, z);
 export const U = {
   uT: { value: 0 }, uSea: { value: 0 }, uWetLine: { value: 0 }, uSunDir: { value: V(0, 1, 0) }, uMoonDir: { value: V(0, 1, 0) }, uSunCol: { value: C('#fff') }, uHor: { value: C('#fff') }, uZen: { value: C('#fff') }, uGlow: { value: C('#000') }, uMoonCol: { value: C('#fff') },
-  uFog: { value: .003 }, uUnder: { value: 0 }, uUnderCol: { value: C('#0b3a42') }, uDay: { value: 1 }, uCloud: { value: .3 }, uMoonR: { value: .05 }, uRain: { value: 0 }, uWind: { value: .3 }, uPl: { value: V(0, 0, 0) }, uH: { value: null }, uN: { value: null }, uFlash: { value: 0 }, uBio: { value: 0 }, uSwl: { value: V(0, 0, 0) },
+  uFog: { value: .003 }, uUnder: { value: 0 }, uUnderCol: { value: C('#0b3a42') }, uDay: { value: 1 }, uCloud: { value: .3 }, uMoonR: { value: .05 }, uRain: { value: 0 }, uWind: { value: .3 }, uPl: { value: V(0, 0, 0) }, uH: { value: null }, uN: { value: null }, uFlash: { value: 0 }, uBio: { value: 0 }, uSwl: { value: V(0, 0, 0) }, uPen: { value: new THREE.Vector4(0, 0, 0, -99) },
 };
 export const GLSL = `
-uniform float uT,uSea,uWetLine,uFog,uUnder,uDay,uCloud,uMoonR,uRain,uWind,uFlash,uBio; uniform vec3 uSwl,uSunDir,uMoonDir,uSunCol,uHor,uZen,uGlow,uMoonCol,uUnderCol,uPl; uniform sampler2D uH,uN;
+uniform float uT,uSea,uWetLine,uFog,uUnder,uDay,uCloud,uMoonR,uRain,uWind,uFlash,uBio; uniform vec3 uSwl,uSunDir,uMoonDir,uSunCol,uHor,uZen,uGlow,uMoonCol,uUnderCol,uPl; uniform sampler2D uH,uN; uniform vec4 uPen;
+float seaAt(vec2 p){ return distance(p,uPen.xy)<uPen.z?max(uSea,uPen.w):uSea; }
 vec3 skyCol(vec3 d){ float y=max(d.y,0.); vec3 c=mix(uHor,uZen,1.-exp(-y*3.4)); float s=max(dot(d,uSunDir),0.); c+=uGlow*(pow(s,5.)*.4*exp(-y*3.)+pow(s,48.)*.55); float m=max(dot(d,uMoonDir),0.); c+=uMoonCol*pow(m,24.)*.16; return c+uFlash*vec3(.5,.55,.7); }
 float hAt(vec2 p){ return texture2D(uH,(p+${(SIZE / 2).toFixed(1)}+1.)/${(N * 2).toFixed(1)}).r; }
 vec4 nz(vec2 p){ return texture2D(uN,p); }
 float caus(vec2 p){ float a=nz(p*.055+uT*.011).g, b=nz(p*.06-uT*.013+.4).g; return pow(1.-abs(a-b)*3.2,5.); }`;
 const FRAG_END = `
-{ float dep=uSea-vWP.y; if(dep>0.){ float l=clamp(dep*.11,0.,1.); vec3 g=gl_FragColor.rgb; g*=mix(vec3(1.),vec3(.22,.55,.62),l); g+=g*max(0.,caus(vWP.xz+vWP.y*.4))*1.1*uDay*(1.-l)*smoothstep(0.,.5,dep); gl_FragColor.rgb=g; }
+{ float dep=seaAt(vWP.xz)-vWP.y; if(dep>0.){ float l=clamp(dep*.11,0.,1.); vec3 g=gl_FragColor.rgb; g*=mix(vec3(1.),vec3(.22,.55,.62),l); g+=g*max(0.,caus(vWP.xz+vWP.y*.4))*1.1*uDay*(1.-l)*smoothstep(0.,.5,dep); gl_FragColor.rgb=g; }
  vec3 vd=vWP-cameraPosition; float ds=length(vd); vec3 fd=vd/max(ds,.001); if(uUnder>.5){ float f=1.-exp(-ds*.05); gl_FragColor.rgb=mix(gl_FragColor.rgb*vec3(.55,.9,.95),uUnderCol*(1.+.5*fd.y),f);} else { float f=1.-exp(-pow(ds*uFog,1.35)); fd.y=max(fd.y,.015); gl_FragColor.rgb=mix(gl_FragColor.rgb,skyCol(normalize(fd)),f);} }`;
 // hooks: vert (after begin_vertex, may move 'transformed'), color (after color_fragment), rough (after roughnessmap_fragment), norm (after normal_fragment_maps), end
 export function mat(params = {}, hooks = {}) {

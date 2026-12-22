@@ -1,12 +1,14 @@
 // The ground, the sea, and the grass and weed that cover them.
 import * as THREE from '../../vendor/three.module.js';
-import { heights, N, CELL, HALF } from '../sim/terrain.js';
+import { heights, N, CELL, HALF, PEN } from '../sim/terrain.js';
 import { rng } from '../sim/util.js';
 import { U, GLSL, mat } from './env.js';
 
+// Under the harbour wall the ground is drawn low: the wall you see is laid stone (view/pen.js).
+const penCut = (h, x, z) => { const X = x - PEN.x, Z = z - PEN.z, d = Math.hypot(X, Z); if (d < 23.6 || d > 30.6 || h < -6) return h; const a = Math.atan2(Z, X), on = (s, m) => a > s[0] - m && a < s[1] + m; return on(PEN.ramp, .14) && d > 28.4 || on(PEN.stair, .14) && d < 25.6 ? h : -7.6; };
 export function makeGround() {
   const h = heights(), pos = new Float32Array(N * N * 3), nor = new Float32Array(N * N * 3), idx = new Uint32Array((N - 1) * (N - 1) * 6); let k = 0;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = j * N + i; pos[q * 3] = i * CELL - HALF; pos[q * 3 + 1] = h[q]; pos[q * 3 + 2] = j * CELL - HALF; const a = h[j * N + Math.max(0, i - 1)], b = h[j * N + Math.min(N - 1, i + 1)], c = h[Math.max(0, j - 1) * N + i], d = h[Math.min(N - 1, j + 1) * N + i]; const x = a - b, z = c - d, l = Math.hypot(x, 4, z); nor[q * 3] = x / l; nor[q * 3 + 1] = 4 / l; nor[q * 3 + 2] = z / l; }
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = j * N + i; pos[q * 3] = i * CELL - HALF; pos[q * 3 + 1] = penCut(h[q], i * CELL - HALF, j * CELL - HALF); pos[q * 3 + 2] = j * CELL - HALF; const a = h[j * N + Math.max(0, i - 1)], b = h[j * N + Math.min(N - 1, i + 1)], c = h[Math.max(0, j - 1) * N + i], d = h[Math.min(N - 1, j + 1) * N + i]; const x = a - b, z = c - d, l = Math.hypot(x, 4, z); nor[q * 3] = x / l; nor[q * 3 + 1] = 4 / l; nor[q * 3 + 2] = z / l; }
   for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i; idx[k++] = a; idx[k++] = a + N; idx[k++] = a + 1; idx[k++] = a + 1; idx[k++] = a + N; idx[k++] = a + N + 1; }
   const grp = new THREE.Group(); // tiles, so the camera only draws what it faces
   const T = 5, per = (N - 1) / T; const P = new THREE.BufferAttribute(pos, 3), Q = new THREE.BufferAttribute(nor, 3); const m = groundMat();
@@ -35,6 +37,8 @@ function groundMat() {
   });
 }
 
+// The harbour's own level: the sea's shader on a disc, at a height of its own.
+export function makePenWater(P, R) { const g = new THREE.RingGeometry(0, R, 64, 14).rotateX(-1.5708), w = makeWater(), m = w.material; m.defines = { PEN: 1 }; m.vertexShader = 'varying vec3 vWP; varying float vB;' + GLSL + 'void main(){ vec3 p=(modelMatrix*vec4(position,1.)).xyz; vB=hAt(p.xz); p.y=uPen.w+(sin(p.x*.5+uT*.8)+sin(p.z*.6-uT*.9))*.018; vWP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }'; w.geometry.dispose(); w.geometry = g; w.frustumCulled = true; return w; }
 export function makeWater() {
   const R = 100, S = 96, pos = [0, 0, 0], idx = []; for (let i = 1; i <= R; i++) { const r = .8 * i + Math.pow(i / R, 4) * 900; for (let j = 0; j < S; j++) { const a = j / S * 6.28318; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); } }
   const id = (i, j) => i === 0 ? 0 : 1 + (i - 1) * S + (j % S); for (let j = 0; j < S; j++) { idx.push(0, id(1, j + 1), id(1, j)); for (let i = 1; i < R; i++) idx.push(id(i, j), id(i, j + 1), id(i + 1, j), id(i + 1, j), id(i, j + 1), id(i + 1, j + 1)); }
@@ -42,13 +46,27 @@ export function makeWater() {
   const m = new THREE.ShaderMaterial({ uniforms: { ...U, uPts: { value: new THREE.Vector4(0, 0, 0, 0) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec3 vWP; varying float vB;' + GLSL + `
     void main(){ vec3 p=(modelMatrix*vec4(position,1.)).xyz; float bed=max(abs(p.x),abs(p.z))<378.?hAt(p.xz):-18.; vB=bed; float d=clamp((uSea-bed)*.22,0.,1.); float w=(.10+.34*uWind)*d; p.y=uSea+w*(sin(p.x*.16+uT*.9)*.5+sin(p.z*.21-uT*1.1+p.x*.05)*.5+sin((p.x+p.z)*.41+uT*1.9)*.18)+uSwl.y*exp(-pow((p.z-uSwl.x)/(p.z<uSwl.x?4.5:9.),2.))*d*(1.-smoothstep(40.,90.,abs(p.x-uSwl.z))); vWP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
     fragmentShader: 'varying vec3 vWP; varying float vB;' + GLSL + `uniform vec4 uPts;
-    void main(){ vec3 p=vWP; float bed=max(abs(p.x),abs(p.z))<378.?hAt(p.xz):-18.; float dep=p.y-bed; if(dep<-.02) discard; vec3 v=normalize(p-cameraPosition); float ds=distance(p,cameraPosition);
+    void main(){ vec3 p=vWP; float bed=max(abs(p.x),abs(p.z))<378.?hAt(p.xz):-18.; float dep=p.y-bed; if(dep<-.02) discard;
+#ifndef PEN
+ if(uPen.w>uSea&&distance(p.xz,uPen.xy)<uPen.z) discard;
+#endif
+ vec3 v=normalize(p-cameraPosition); float ds=distance(p,cameraPosition);
       vec2 q=p.xz; vec2 n=(nz(q*.022+uT*.006).rg+nz(q*.051-uT*.010).gr+nz(q*.17+uT*.021).gb*.8+nz(q*.43-uT*.034).bg*.45*(1.-smoothstep(20.,80.,ds))-1.62)*(.32+.42*uWind); n*=mix(.35,1.,clamp(dep*.5,0.,1.)); n*=1.-.72*smoothstep(60.,420.,ds); vec3 N=normalize(vec3(n.x,1.,n.y));
       if(uUnder>.5){ float fr=smoothstep(.42,.72,abs(v.y)+n.x*.3); vec3 c=mix(uUnderCol*.9,skyCol(vec3(v.x*.5,abs(v.y),v.z*.5))*vec3(.6,.95,1.),fr); c+=uSunCol*pow(max(dot(normalize(v+vec3(n.x,0.,n.y)*.8),uSunDir),0.),30.)*.8; gl_FragColor=vec4(mix(c,uUnderCol,1.-exp(-ds*.045)),.96); return; }
       float fr=.025+.975*pow(1.-max(dot(-v,N),0.),5.); vec3 r=reflect(v,N); r.y=abs(r.y)+.01; vec3 sky=skyCol(normalize(r)); float lum=dot(uHor,vec3(.33))*.75+.05+.12*uDay;
-      vec3 deep=mix(vec3(.010,.055,.085),vec3(.014,.085,.105),nz(q*.008).r)*(.3+lum*1.7), shal=vec3(.10,.42,.42)*lum*1.35; float dd=1.-exp(-dep*.30); vec3 c=mix(shal,deep,dd); float a=1.-exp(-dep*.62-.10); a=mix(a,1.,smoothstep(90.,300.,ds)*.6);
+      vec3 deep=mix(vec3(.010,.055,.085),vec3(.014,.085,.105),nz(q*.008).r)*(.3+lum*1.7), shal=vec3(.10,.42,.42)*lum*1.35; float dd=1.-exp(-dep*.30); vec3 c=mix(shal,deep,dd); 
+#ifdef PEN
+ float a=1.-exp(-dep*.13-.10);
+#else
+ float a=1.-exp(-dep*.62-.10);
+#endif
+ a=mix(a,1.,smoothstep(90.,300.,ds)*.6);
       c=mix(c,sky,fr); a=max(a,fr); vec3 hv=normalize(-v+uSunDir); float gl=pow(max(dot(N,hv),0.),380.)*3.4+pow(max(dot(N,hv),0.),60.)*.10; c+=uSunCol*gl*uDay; vec3 hm=normalize(-v+uMoonDir); c+=uMoonCol*(pow(max(dot(N,hm),0.),170.)*1.5+pow(max(dot(N,hm),0.),26.)*.06)*(1.-uDay)*(1.-uCloud*.6);
-      float fn=nz(q*.12+uT*.012).g*.6+nz(q*.37-uT*.02).b*.4; float sw=sin(dep*5.5-uT*1.25+nz(q*.03).r*7.)*.5+.5; float foam=smoothstep(.55,.0,dep)*smoothstep(.44,.66,fn+.18)+smoothstep(1.7,.25,dep)*pow(sw,6.)*smoothstep(.48,.66,fn)*.7; /* surf needs a slope: level pans stay clear */ if(dep<1.8){ float sl=length(vec2(hAt(q+vec2(2.,0.))-bed,hAt(q+vec2(0.,2.))-bed))*.5; foam*=mix(.10,1.,smoothstep(.025,.09,sl)); } foam+=smoothstep(.66,.80,nz(q*.018+uT*.005).r*.55+nz(q*.07-uT*.011).g*.5)*uWind*.75*smoothstep(1.,4.,dep); foam=clamp(foam,0.,1.); vec3 fc=(uHor*.55+uSunCol*.32+.05); { float cr=uSwl.y*exp(-pow((q.y-uSwl.x+1.)/1.6,2.))*(1.-smoothstep(30.,70.,abs(q.x-uSwl.z)))*smoothstep(.30,.62,fn); foam=clamp(foam+cr*.8,0.,1.); } c=mix(c,fc,foam*.85); { float pd=distance(q,uPl.xz); float st=smoothstep(3.4,.6,pd)*step(uPl.y-uSea,2.2)*(.35+.65*sin(pd*7.-uT*6.)*sin(pd*7.-uT*6.)); float sp=smoothstep(.70,.80,nz(q*.55+uT*.03).r*.6+nz(q*1.3-uT*.05).g*.4)*smoothstep(3.,.3,dep); c+=vec3(.03,.42,.50)*uBio*(foam*.85+st*smoothstep(.40,.75,fn)*.45+sp*.5)*exp(-ds*.012); } a=max(a*smoothstep(-.02,.10,dep),foam*.85);
+      float fn=nz(q*.12+uT*.012).g*.6+nz(q*.37-uT*.02).b*.4; float sw=sin(dep*5.5-uT*1.25+nz(q*.03).r*7.)*.5+.5; float foam=smoothstep(.55,.0,dep)*smoothstep(.44,.66,fn+.18)+smoothstep(1.7,.25,dep)*pow(sw,6.)*smoothstep(.48,.66,fn)*.7; /* surf needs a slope: level pans stay clear */ if(dep<1.8){ float sl=length(vec2(hAt(q+vec2(2.,0.))-bed,hAt(q+vec2(0.,2.))-bed))*.5; foam*=mix(.10,1.,smoothstep(.025,.09,sl)); } foam+=smoothstep(.66,.80,nz(q*.018+uT*.005).r*.55+nz(q*.07-uT*.011).g*.5)*uWind*.75*smoothstep(1.,4.,dep); foam=clamp(foam,0.,1.);
+#ifdef PEN
+ foam*=.12;
+#endif
+ vec3 fc=(uHor*.55+uSunCol*.32+.05); { float cr=uSwl.y*exp(-pow((q.y-uSwl.x+1.)/1.6,2.))*(1.-smoothstep(30.,70.,abs(q.x-uSwl.z)))*smoothstep(.30,.62,fn); foam=clamp(foam+cr*.8,0.,1.); } c=mix(c,fc,foam*.85); { float pd=distance(q,uPl.xz); float st=smoothstep(3.4,.6,pd)*step(uPl.y-uSea,2.2)*(.35+.65*sin(pd*7.-uT*6.)*sin(pd*7.-uT*6.)); float sp=smoothstep(.70,.80,nz(q*.55+uT*.03).r*.6+nz(q*1.3-uT*.05).g*.4)*smoothstep(3.,.3,dep); c+=vec3(.03,.42,.50)*uBio*(foam*.85+st*smoothstep(.40,.75,fn)*.45+sp*.5)*exp(-ds*.012); } a=max(a*smoothstep(-.02,.10,dep),foam*.85);
       if(uRain>.05){ vec2 rc=fract(q*1.1+floor(uT*3.)*.37)-.5; float rr=length(rc)-fract(uT*3.)*.4; c+=fc*smoothstep(.05,.0,abs(rr))*.35*uRain*(1.-fract(uT*3.))*(1.-smoothstep(8.,30.,ds)); }
       float f=1.-exp(-pow(ds*uFog,1.35)); vec3 fd=v; fd.y=.015; c=mix(c,skyCol(normalize(fd)),f); gl_FragColor=vec4(c,mix(a,1.,f)); }` });
   const w = new THREE.Mesh(g, m); w.frustumCulled = false; w.renderOrder = 5; return w;
@@ -65,7 +83,7 @@ function carpet(geo, n, span, hooks, params) {
 export function makeGrass(q) {
   const wind = `float sw_=(sin(uT*1.7+wpos.x*.35+wpos.y*.2)+sin(uT*2.9+wpos.y*.6)*.4)*(.10+.30*uWind)*uv.y*uv.y; transformed.x+=sw_*.8+uv.y*uv.y*.16; transformed.z+=sw_*.4; vec2 aw=wpos-uPl.xz; float nr=1.-smoothstep(.3,1.1,length(aw)); transformed.xz+=normalize(aw+.001)*nr*uv.y*.35; transformed.y*=1.-nr*.5;`;
   const grass = carpet(tuft(8, .026, .5, 3, 5), q > 1 ? 15000 : q ? 8000 : 3000, 76, { key: 'grass', keep: 'float hh_=gh+(r2.r-.5)*1.6+(r1.r-.5)*1.4; keep=smoothstep(2.7,3.8,hh_)*(1.-smoothstep(.62,.85,sl_))*(1.-smoothstep(25.,28.,gh)); float pt_=smoothstep(.60,.70,r1.b*.3+r2.g*.75); keep*=(1.-pt_*.9)*(.55+.75*r1.r); keep*=step(uSea-.2,gh)*step(4.6,distance(wpos,vec2(14.,52.)));', move: wind, color: 'diffuseColor.rgb=mix(mix(vec3(.12,.14,.04),vec3(.20,.20,.07),vK.z),mix(vec3(.30,.34,.09),vec3(.60,.47,.17),vK.z*.8+vK.y*.25),vK.x);' });
-  const weed = carpet(tuft(9, .022, .55, 4, 9, .7), q > 1 ? 7000 : q ? 4000 : 1500, 84, { key: 'weed', keep: 'float wd_=smoothstep(.50,.66,r1.r*.55+r2.r*.5); keep=wd_*(1.-smoothstep(-2.4,-1.2,gh))*(1.-smoothstep(.7,1.,sl_));', move: 'float wt_=smoothstep(0.,.8,uSea-gh); transformed.y*=mix(.16,1.25,wt_); transformed.xz*=mix(1.6,.8,wt_); transformed.x+=sin(uT*1.1+wpos.y*.5+uv.y*2.)*.22*uv.y*wt_;', color: 'diffuseColor.rgb=mix(vec3(.03,.035,.015),mix(vec3(.13,.13,.035),vec3(.20,.05,.04),step(.7,vK.y)),vK.x);' });
+  const weed = carpet(tuft(9, .022, .55, 4, 9, .7), q > 1 ? 7000 : q ? 4000 : 1500, 84, { key: 'weed', keep: 'float wd_=smoothstep(.50,.66,r1.r*.55+r2.r*.5); keep=wd_*(1.-smoothstep(-2.4,-1.2,gh))*(1.-smoothstep(.7,1.,sl_));', move: 'float wt_=smoothstep(0.,.8,seaAt(wpos)-gh); transformed.y*=mix(.16,1.25,wt_); transformed.xz*=mix(1.6,.8,wt_); transformed.x+=sin(uT*1.1+wpos.y*.5+uv.y*2.)*.22*uv.y*wt_;', color: 'diffuseColor.rgb=mix(vec3(.03,.035,.015),mix(vec3(.13,.13,.035),vec3(.20,.05,.04),step(.7,vK.y)),vK.x);' });
   const peb = new THREE.IcosahedronGeometry(.16, 0); { const p = peb.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) * .55); peb.computeVertexNormals(); }
   const stones = carpet(peb, q ? 2600 : 900, 70, { key: 'peb', keep: 'keep=step(.52,r2.a)*(1.-smoothstep(-1.6,-.6,gh))*(.25+rd*.9)*.55;', color: 'diffuseColor.rgb=mix(vec3(.30,.26,.22),vec3(.50,.42,.33),fract(vK.y*7.))*mix(1.,.6,step(vWP.y,uWetLine));' }, {});
   return [grass, weed, stones];
