@@ -15,7 +15,7 @@ export const QUALITY = { low: { px: 1.1e6, shadow: 0, grass: 0, bloom: 0, msaa: 
 
 export class View {
   constructor(canvas, quality) {
-    this.canvas = canvas; this.q = QUALITY[quality] || QUALITY.medium; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); r.shadowMap.enabled = !!this.q.shadow; r.shadowMap.type = THREE.PCFShadowMap; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false;
+    this.canvas = canvas; this.q = QUALITY[quality] || QUALITY.medium; const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); r.shadowMap.enabled = !!this.q.shadow; r.shadowMap.type = THREE.PCFShadowMap; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false; r.debug.checkShaderErrors = /localhost|127\.0/.test(location.hostname) && /debug/.test(location.search);
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(72, 1, .06, 1400); this.scene.add(this.cam); this.env = new Env(this.scene); if (this.q.shadow) this.env.sun.shadow.mapSize.set(this.q.shadow, this.q.shadow); else this.env.sun.castShadow = false;
     this.post = new Post(r, this.q); this.mats(); this.scene.add(makeGround()); this.water = makeWater(); this.scene.add(this.water); this.carpets = makeGrass(this.q.grass); this.carpets.forEach(c => this.scene.add(c)); this.statics(); this.fx(); this.boatParts(); this.geo = {}; this.structs = new Map(); this.crabs = new Map(); this.bobT = 0; this.shake = 0; this.swingT = 9; this.resize();
   }

@@ -3,7 +3,7 @@ import { clamp, lerp, smooth, hyp, rng } from './util.js';
 import { heightAt, slopeAt, placeAt, SLIP, POND, SPAWN, CLIMBS, EDGE, HALF, PLACES } from './terrain.js';
 import { makeWorld, colsNear, nodesNear, segDist, STACKS } from './world.js';
 import { ITEMS, NODES, RECIPES, STRUCTS, BOAT, PAGES, HOUR, BASE_LOAD, BASKET_LOAD, NEED_TEXT } from './data.js';
-import { seaAt, weatherAt, dayOf, clockOf, isNight, daylight, isKing, nextKing, peakSea, moonTide, lowOf, highOf } from './tide.js';
+import { seaAt, weatherAt, dayOf, clockOf, isNight, daylight, isKing, nextKing, peakSea, weatherPlan, moonTide, lowOf, highOf } from './tide.js';
 
 export const EYE = 1.62, REACH = 2.9, MAXCLIMB = 1.25;
 export const NOINPUT = () => ({ mx: 0, mz: 0, sprint: false, jump: false, dive: false, use: false, attack: false, yaw: 0, pitch: 0 });
@@ -227,7 +227,7 @@ export class Game {
     // wetness
     if (inW > .5) p.wet = Math.min(1, p.wet + dt * (inW > 1.2 ? .8 : .12) * (coat ? .6 : 1)); else { const rain = (w.type === 'rain' ? .02 : w.type === 'storm' ? .035 : 0) * w.k * (1 - cov) * (coat ? .3 : 1); p.wet = clamp(p.wet + dt * (rain - (fire ? .05 : .011 + .008 * day * (w.type === 'heat' ? 2 : 1)))); }
     // warmth, per real minute
-    let c = -10 * (1 - day) - 11 * p.wet; if (w.type === 'rain') c -= 6 * w.k * (1 - cov); if (w.type === 'storm') c -= 16 * w.k * (1 - cov); if (w.type === 'fog') c -= 4 * w.k; if (p.y > 22) c -= 9 * (1 - day) * (1 - cov) + 2; c *= 1 - cov * .6; if (inW > 1.1) c -= 62; else if (inW > .5) c -= 10; if (coat) c *= .55;
+    let c = -10 * (1 - day) - 11 * p.wet; if (w.type === 'rain') c -= 6 * w.k * (1 - cov); if (w.type === 'storm') c -= 11 * w.k * (1 - cov); if (w.type === 'fog') c -= 4 * w.k; if (p.y > 22) c -= 9 * (1 - day) * (1 - cov) + 2; c *= 1 - cov * .6; if (inW > 1.1) c -= 62; else if (inW > .5) c -= 10; if (coat) c *= .55;
     c += 9 * day + (w.type === 'heat' ? 10 * w.k : 0) + (fire ? 75 : 0) + (sh?.kind === 'hut' ? 12 : 0) + (this.s.held === 'torch' && this.s.torch > 0 ? 5 : 0);
     p.warmth = clamp(p.warmth + c / 60 * dt * (c < 0 ? k : 1), 0, 100); this.chill = c;
     let hurt = 0, why = ''; if (p.food <= 0) { hurt += .3; why = 'hunger'; } if (p.water <= 0) { hurt += .5; why = 'thirst'; } if (p.warmth <= 0) { hurt += 1.1; why = inW > 1.1 ? 'the cold sea' : 'the cold'; }
@@ -322,13 +322,16 @@ export class Game {
     // using things
     if (this.tick % 3 === 0 || !this.target) { const T = this.findTarget(), a = this.target; if (!(a && T && a.kind === T.kind && a.n === T.n && a.q === T.q && a.k === T.k && a.to === T.to)) this.hold = 0; this.target = T; }
     if (inp.use && this.target && this.target.ok && !this.usedUp) { this.hold += dt; if (this.hold >= this.target.time) { this.hold = 0; this.usedUp = this.target.kind !== 'node'; this.use(); this.target = null; } } else if (!inp.use) { this.hold = 0; this.usedUp = false; }
-    this.lightning(dt); this.tides(); if (this.tick % 10 === 0) { this.explore(); this.goals(); }
+    this.lightning(dt); this.tides(); if (this.tick % 10 === 0) { this.explore(); this.goals(); this.omens(); }
   }
   lightning(dt) { const p = this.s.p, w = this.weather; if (this.strike) { this.strike.t -= dt; if (this.strike.t <= 0) { const q = this.strike; this.strike = null; this.ev('strike', q); if (hyp(q.x - p.x, q.z - p.z) < 6) this.damage(42, 'lightning'); } return; } if (w.type !== 'storm' || w.k < .6) return; this.strikeT -= dt; if (this.strikeT <= 0) { this.strikeT = 7 + this.r() * 6; if (p.y > 22 && this.r() < .5 && !this.shelterNear(p.x, p.z)) { this.strike = { x: p.x, z: p.z, y: p.y, t: 3 }; this.say('Your hair stands on end. Move!', 'bad'); } else this.ev('flash'); } }
   tides() { // the bell, and the warning when the way home is closing
     const s = this.s, h = this.clock, p = s.p, r = this.rising; if (this.wasRising !== undefined && r !== this.wasRising && !this.sleep) { this.ev('bell', { rising: r }); if (r) this.say('A bell, far to the north. The tide has turned.', p.y < 0 ? 'warn' : ''); } this.wasRising = r;
     if (this.sleep) return; this.warnT -= 1 / 60; if (r && p.y < highOf(this.day) && p.y < 1 && this.warnT <= 0 && h > 13 && h < 24) { const m = this.sea - p.y; if (m > -1.1 && m < .6 && hyp(p.x, p.z) > 135) { this.warnT = 40; this.say('The sea is at your heels. Get to high ground.', 'bad'); } }
   }
+  omens() { // the morning sky always gives fair warning
+    const d = this.day, h = this.clock; if (h < 8 || h > 12 || this.s.flags.omen === d || d < 2) return; this.s.flags.omen = d; if (isKing(d)) return this.say('The air is dead still. The big tide comes tonight. Nothing below the Crown will stay dry.', 'warn'); const w = weatherPlan(this.s.seed, d)[0]; if (!w || w.type === 'fog') return;
+    this.say({ storm: 'Yellow sky and a long swell. A storm by evening. You will want shelter, and a fire under it.', rain: 'Clouds are stacking in the west. Rain later today.', heat: 'No wind at all. Today will be hot. Carry water.' }[w.type], w.type === 'storm' ? 'warn' : ''); }
   explore() { const p = this.s.p, q = placeAt(p.x, p.z); this.where = q; if (q && !this.s.visited.includes(q.id) && Math.abs(p.y - heightAt(p.x, p.z)) < 3) { this.s.visited.push(q.id); this.ev('place', { q }); } }
   goals() { const G = GOALS[this.s.goal]; if (G && G.done(this)) { this.s.goal++; this.ev('goal', { i: this.s.goal, prev: G }); } }
   unstick() { const p = this.s.p; const b = this.s.structs.find(q => q.id === this.s.bed); const x = b ? b.x : SLIP.x + 6, z = b ? b.z : SLIP.z - 5; Object.assign(p, { x, z, y: heightAt(x, z), vx: 0, vy: 0, vz: 0 }); this.s.t += 1; }

@@ -22,7 +22,7 @@ export function weatherPlan(seed, d) { // spans of weather that start on day d, 
   if (d === 1) out = [];
   else if (d === 2) out = [{ type: 'rain', a: 15, b: 21 }];
   else if (d === 3) out = r() < .5 ? [{ type: 'fog', a: 7, b: 12 }] : [{ type: 'heat', a: 9, b: 17 }];
-  else if (d === 4) out = [{ type: 'storm', a: 16.5, b: 26 }];
+  else if (d === 4) out = [{ type: 'storm', a: 16.5, b: 24.5 }];
   else if (isKing(d)) out = [];
   else { const q = r(); out = q < .3 ? [] : q < .5 ? [{ type: 'rain', a: 8 + r() * 8, b: 0 }] : q < .68 ? [{ type: 'fog', a: 6 + r() * 3, b: 0 }] : q < .83 ? [{ type: 'heat', a: 9, b: 17 }] : [{ type: 'storm', a: 14 + r() * 4, b: 0 }];
     for (const s of out) if (!s.b) s.b = s.a + 4 + r() * 5; }

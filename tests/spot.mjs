@@ -1,0 +1,3 @@
+// Can the player walk away from places where scripted players got stuck?
+import { Game, NOINPUT, heightAt } from '../src/sim/game.js';
+for (const [x, z] of [[-168.67, -94.04], [-169.03, -94.2], [-167.7, -94.3], [200.8, 55.6], [215.9, 37.6]]) { let best = 0, free = 0; for (let a = 0; a < 24; a++) { const g = new Game({ seed: +(process.argv[2] || 4) }); g.god = 1; g.s.t = 156.5; g.s.claw = 0; const p = g.s.p; Object.assign(p, { x, z, y: heightAt(x, z), stamina: 100 }); const i = NOINPUT(); i.mx = Math.cos(a * .2618); i.mz = Math.sin(a * .2618); for (let t = 0; t < 40; t++) g.step(.1, i); const d = Math.hypot(p.x - x, p.z - z); best = Math.max(best, d); if (d > 4) free++; } console.log(x, z, 'ways out', free + '/24', 'best', best.toFixed(1)); }
