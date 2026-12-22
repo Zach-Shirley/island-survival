@@ -1,6 +1,6 @@
 // Lays out everything standing on the island: things to gather, rocks, houses, wrecks.
 import { rng, hyp } from './util.js';
-import { heightAt, slopeAt, place, SLIP, POND, SPAWN, CLIMBS, EDGE } from './terrain.js';
+import { heightAt, slopeAt, baseHeightAt, baseSlopeAt, PEN, penD, penAt, WINCH, place, SLIP, POND, SPAWN, CLIMBS, EDGE } from './terrain.js';
 import { NODES } from './data.js';
 
 // Tall sea stacks. They stay above water even on a king tide, and shape the way out.
@@ -17,18 +17,18 @@ const CHAN = [[56, 14], [160, 15], [222, 24], [262, 33], [284, 34], [318, 8], [3
 export const chanX = z => { for (let i = 1; i < CHAN.length; i++) if (z < CHAN[i][0]) { const [a, p] = CHAN[i - 1], [b, q] = CHAN[i], t = Math.max(0, (z - a) / (b - a)), k = t * t * (3 - 2 * t); return p + (q - p) * k; } return 6; };
 
 export function makeWorld(seed) {
-  const r = rng(seed * 2654435761 + 11), nodes = [], cols = [];
+  const H0 = baseHeightAt, S0 = baseSlopeAt, r = rng(seed * 2654435761 + 11), nodes = [], cols = [];
   const col = (x1, z1, x2, z2, rad, top) => cols.push({ x1, z1, x2, z2, r: rad, top });
   for (const s of STACKS) col(s.x, s.z, s.x, s.z, s.r, s.top);
   const rot2 = (h, lx, lz) => [h.x + lx * Math.cos(h.rot) + lz * Math.sin(h.rot), h.z - lx * Math.sin(h.rot) + lz * Math.cos(h.rot)];
-  const wall = (h, ax, az, bx, bz, rad, ht) => { const a = rot2(h, ax, az), b = rot2(h, bx, bz); col(a[0], a[1], b[0], b[1], rad, heightAt(h.x, h.z) + ht); };
+  const wall = (h, ax, az, bx, bz, rad, ht) => { const a = rot2(h, ax, az), b = rot2(h, bx, bz); col(a[0], a[1], b[0], b[1], rad, H0(h.x, h.z) + ht); };
   for (const h of HOUSES) { const w = h.w / 2, d = h.d / 2; wall(h, -w, -d, w, -d, .3, 2.6); wall(h, -w, -d, -w, d, .3, 2.6); wall(h, w, -d, w, d, .3, 2.6); wall(h, -w, d, -1.7, d, .3, 2.6); wall(h, 1.7, d, w, d, .3, 2.6); }
   for (const h of HULLS) { const L = h.len / 2, W = h.wid / 2; for (const s of [-1, 1]) { wall(h, -L * .72, s * W * .78, -L * .1, s * W, .5, 4); wall(h, L * .22, s * W * .96, L * .72, s * W * .62, .5, 4); } }
   col(SLIP.x - 1.6, SLIP.z - 1.8, SLIP.x + 1.6, SLIP.z - 1.8, .01, -99); // placeholder keeps ids steady
-  const put = (type, x, z, extra) => { const n = { id: nodes.length, type, x, z, y: heightAt(x, z), rot: r() * 6.283, s: r.range(.85, 1.2), ...extra }; nodes.push(n); if (type === 'tree') col(x, z, x, z, .38, n.y + 9); if (type === 'palm') col(x, z, x, z, .3, n.y + 9); return n; };
+  const put = (type, x, z, extra) => { const n = { id: nodes.length, type, x, z, y: H0(x, z), rot: r() * 6.283, s: r.range(.85, 1.2), ...extra }; nodes.push(n); if (type === 'tree') col(x, z, x, z, .38, n.y + 9); if (type === 'palm') col(x, z, x, z, .3, n.y + 9); return n; };
   const free = (x, z, gap) => nodes.every(n => hyp(n.x - x, n.z - z) > gap) && cols.every(c => segDist(c, x, z) > c.r + .8) && CLIMBS.every(c => hyp(c.foot[0] - x, c.foot[1] - z) > 5 && hyp(47 - x, -48 - z) > 4) /* where the rope first ended: moving this would renumber old saves */;
   // scatter n of a type in a disc, inside a height band
-  const scatter = (type, n, cx, cz, rad, lo, hi, gap = 2.2, extra) => { let left = n; for (let t = 0; t < n * 60 && left; t++) { const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = heightAt(x, z); if (h < lo || h > hi || slopeAt(x, z) > .8 || hyp(x, z) > EDGE - 6 || hyp(x - SLIP.x, z - SLIP.z) < 9 || hyp(x - POND.x, z - POND.z) < POND.r + 1) continue; if (!free(x, z, gap)) continue; put(type, x, z, extra); left--; } };
+  const scatter = (type, n, cx, cz, rad, lo, hi, gap = 2.2, extra) => { let left = n; for (let t = 0; t < n * 60 && left; t++) { const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = H0(x, z); if (h < lo || h > hi || S0(x, z) > .8 || hyp(x, z) > EDGE - 6 || hyp(x - SLIP.x, z - SLIP.z) < 9 || hyp(x - POND.x, z - POND.z) < POND.r + 1) continue; if (!free(x, z, gap)) continue; put(type, x, z, extra); left--; } };
   const P = id => { const p = place(id); return [p.x, p.z]; };
   const [wx, wz] = P('wood'), [mx, mz] = P('marsh'), [gx, gz] = P('gannet'), [fx, fz] = P('flats'), [cx, cz] = P('coral'), [vx, vz] = P('village'), [sx, sz] = P('wrecks');
   // things every run is promised, near the start
@@ -60,14 +60,21 @@ export function makeWorld(seed) {
   const pg = [[20, 104], [SLIP.x + 5.5, SLIP.z + 3], [-28, 27], [gx - 3, gz + 5], [vx + 2, vz + 14], [-116, 214], [31, -64], [22, -281]];
   pg.forEach(([x, z], i) => put('page', x, z, { page: i }));
   // added after everything else, so saves from the first version keep their numbering
-  for (const b of BELLS) for (const s of [-1.3, 1.3]) { const a = rot2(b, s, 0), y = heightAt(b.x, b.z); col(a[0], a[1], a[0], a[1], .16, y + 3.4); }
-  for (let i = 0; i < RIBS.n; i++) for (const s of [-1, 1]) { const a = rot2(RIBS, -11 + i * 2.7, s * (2.5 + 1.5 * Math.sin((i + 1) / (RIBS.n + 1) * 3.14))); if ((i * 7 + (s > 0 ? 3 : 0)) % 8 === 2) { put('bone', a[0], a[1]); continue; } col(a[0], a[1], a[0], a[1], .3, heightAt(a[0], a[1]) + 3); }
-  for (const lx of [14.5, 17.5]) { const a = rot2(RIBS, lx, 0); col(a[0], a[1], a[0], a[1], 1.7, heightAt(a[0], a[1]) + 2.4); }
+  for (const b of BELLS) for (const s of [-1.3, 1.3]) { const a = rot2(b, s, 0), y = H0(b.x, b.z); col(a[0], a[1], a[0], a[1], .16, y + 3.4); }
+  for (let i = 0; i < RIBS.n; i++) for (const s of [-1, 1]) { const a = rot2(RIBS, -11 + i * 2.7, s * (2.5 + 1.5 * Math.sin((i + 1) / (RIBS.n + 1) * 3.14))); if ((i * 7 + (s > 0 ? 3 : 0)) % 8 === 2) { put('bone', a[0], a[1]); continue; } col(a[0], a[1], a[0], a[1], .3, H0(a[0], a[1]) + 3); }
+  for (const lx of [14.5, 17.5]) { const a = rot2(RIBS, lx, 0); col(a[0], a[1], a[0], a[1], 1.7, H0(a[0], a[1]) + 2.4); }
   for (const [x, z] of [[-14.5, 3], [-13, -3.4]]) put('bone', ...rot2(RIBS, x, z));
   { const L = LAMP.len / 2, R = LAMP.r; for (const s of [-1, 1]) { wall(LAMP, -L, s * R * .86, -1.6, s * R * .8, .5, 5); wall(LAMP, 1.6, s * R * .8, L, s * R * .74, .5, 5); } wall(LAMP, L + 4.4, -2, L + 4.4, 2, .4, 4); }
   put('lens', ...rot2(LAMP, LAMP.len / 2 + 2, 0)); put('crate', ...rot2(LAMP, 4.6, 1)); put('crate', ...rot2(LAMP, -6, -1.1)); put('jelly', ...rot2(LAMP, 8, -1.2)); put('jelly', ...rot2(LAMP, -2.6, 1.3)); put('jelly', ...rot2(LAMP, 10.5, 1.1));
   scatter('fish', 4, 172, 214, 30, -11, -8, 7); scatter('jelly', 4, 172, 214, 30, -11, -8, 7); scatter('crate', 1, 160, 200, 14, -11, -8, 4); scatter('scrap', 5, 176, -196, 32, -9.5, -6, 6); scatter('sponge', 4, 176, -196, 32, -9.5, -6, 6); scatter('mussel', 5, 176, -196, 32, -9.5, -6, 6);
   [[36.5, 178], rot2(RIBS, 11, 2.4), rot2(LAMP, -LAMP.len / 2 - 2.5, 2.6)].forEach(([x, z], i) => put('page', x, z, { page: 8 + i }));
+  // the Held Harbour came last of all: what lay where it stands is moved or gone, and its own finds are numbered after the rest
+  for (const n of nodes) { const d = penD(n.x, n.z); if (d < 74) n.y = heightAt(n.x, n.z); if (d < 35 || d < 66 && n.x < PEN.x && Math.abs(n.z - PEN.z) < 6) n.gone = 1; }
+  { const a = penAt(PEN.gate, 27); cols.push({ x1: a[0], z1: a[1] - 3, x2: a[0], z2: a[1] + 3, r: .45, top: PEN.top + 1, gate: 1 }); col(WINCH[0] - .9, WINCH[1], WINCH[0] - .9, WINCH[1], .5, PEN.top + 1.4); }
+  const inside = (type, a, d, extra) => { const [x, z] = penAt(a, d); put(type, x, z, { pen: 1, ...extra }).y = heightAt(x, z); };
+  inside('keel', -.35, 17.5); inside('cloth', .5, 19.5); for (const q of [.95, -1, 1.75]) inside('crate', q, 20.5); inside('hulk', -.1, 21); inside('hulk', -.62, 20); for (const q of [.2, 1.3, -.8]) inside('scrap', q, 15); inside('bronze', 3.5, 21.5); inside('bronze', 2.86, 18.5); for (const q of [0, 2.2, 4.1]) inside('sponge', q, 12.5);
+  put('crank', ...rot2(RIBS, 11.6, -.6));
+  { const [x, z] = penAt(PEN.ramp[1] + .12, 27.6); put('page', x, z, { page: 11 }).y = heightAt(x, z); }
   const pk = { nodes, cols: cols.filter(c => c.top > -90), seed }; index(pk); return pk;
 }
 // What one night's high water left: finds strung along the contour it reached, most of them on the camp side.

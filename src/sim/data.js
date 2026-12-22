@@ -1,5 +1,5 @@
 // Items, things to gather, recipes and structures. Plain data; numbers here are the balance.
-export const HOUR = 30;            // real seconds per game hour: a day is 12 minutes
+export const HOUR = 34; // real seconds per game hour: a day is about 13 and a half minutes
 export const BASE_LOAD = 30, BASKET_LOAD = 22;
 
 // w: weight. key: never dropped or lost. food/drink/warm: effect when eaten.
@@ -16,7 +16,7 @@ export const ITEMS = {
   flask: { name: 'Shell flask', w: 0, key: 1, tool: 1 }, jar: { name: 'Clay jar', w: 0, key: 1, tool: 1 }, basket: { name: 'Reed basket', w: 0, key: 1, tool: 1 }, shoes: { name: 'Mud shoes', w: 0, key: 1, tool: 1 },
   rope: { name: 'Climbing rope', w: 0, key: 1, tool: 1 }, pry: { name: 'Pry bar', w: 0, key: 1, tool: 1 }, lantern: { name: 'Glow lantern', w: 0, key: 1, tool: 1 }, coat: { name: 'Oilskin coat', w: 0, key: 1, tool: 1 },
   airskin: { name: 'Air skin', w: 0, key: 1, tool: 1 }, almanac: { name: 'Tide almanac', w: 0, key: 1, tool: 1 },
-  bone: { name: 'Whale rib', w: 4, key: 1 }, lens: { name: 'Lamp lens', w: 3, key: 1 },
+  bone: { name: 'Whale rib', w: 4, key: 1 }, lens: { name: 'Lamp lens', w: 3, key: 1 }, keel: { name: 'Iron keel shoe', w: 12, key: 1 }, crank: { name: 'Gate crank', w: 2, key: 1 },
 };
 
 // yields [item, min, max]. again: days until it is back. tide: the sea brings it back.
@@ -46,6 +46,8 @@ export const NODES = {
   compass: { name: 'Bell-keeper\'s locker', verb: 'Pry open', time: 2.5, need: 'pry', yields: [['compass', 1, 1]], again: 0 },
   bone: { name: 'Whale rib', verb: 'Cut free', time: 2, need: 'axe', yields: [['bone', 1, 1]], again: 0 },
   lens: { name: 'Lamp lens', verb: 'Pry loose', time: 2.5, need: 'pry', yields: [['lens', 1, 1]], again: 0 },
+  keel: { name: 'Pilot boat\'s keel shoe', verb: 'Lever off', time: 3, need: 'pry', yields: [['keel', 1, 1]], again: 0 },
+  crank: { name: 'Iron crank', verb: 'Take', time: 1, yields: [['crank', 1, 1]], again: 0 },
   wrack: { name: 'Tide wrack', verb: 'Pick through', time: .9, yields: [], again: 1 },
   page: { name: 'Journal page', verb: 'Read', time: .3, again: 0 },
 };
@@ -91,6 +93,7 @@ export const BOAT = {
   compass: { name: 'Mount the compass', cost: { compass: 1 }, where: 'The Bell Deep, far to the north. Only the lowest tides reach it.' },
   stores: { name: 'Lay in stores', cost: { dried: 6 }, where: 'Dry seafood on a rack.' },
   brace: { name: 'Brace her with whalebone', cost: { bone: 3 }, opt: 1, where: 'Not needed to sail, but she takes half as much again before the reef holes her. Look in the south-east.' },
+  keel: { name: 'Shoe her keel with iron', cost: { keel: 1 }, opt: 1, where: 'Not needed to sail. With that weight under her, gusts and swells do less than half the harm.' },
 };
 
 export const PAGES = [
@@ -100,9 +103,10 @@ export const PAGES = [
   { t: 'The sandbar', b: 'I crossed to Gannet Rock dry-shod and nearly swam home. The bell saved me. It rings when the tide turns. When you hear it at midday, start walking.' },
   { t: 'The village', b: 'Eleven houses, all with bronze pins in the doors. Good bronze does not mind the sea. It only wants a bar and some patience.' },
   { t: 'The graveyard', b: 'Nine ships. Not one was wrecked by a storm. The water simply left, and they were on top of it.' },
-  { t: 'From the Crown', b: 'I counted from here. The sea grows for seven days, then comes over everything but this rock. After that the big tide returns every fourth night. Light the beacon and the reef will show itself.' },
+  { t: 'From the Crown', b: 'I counted from here. The sea grows for {grow} days, then comes over everything but this rock. After that the big tide returns every fourth night. Light the beacon and the reef will show itself.' },
   { t: 'The locker', b: 'My knees will not manage the reef now, and I find I do not mind. The compass is in the locker. The boat is for whoever the sea brings next. Go on the big tide. Steer south.' },
   { t: 'The small bells', b: 'I hung four bells where the tide runs. Ring one and the sea stands still for three hours. I do not know why it listens. But what is held back comes home in a hurry, and a metre higher that night. Once a day, no more. Use it when an hour is worth more than your camp.' },
   { t: 'The one that stayed', b: 'She came over the wall on the greatest tide I ever measured and could not leave with it. Another of her kind passes on every big tide and calls down to her. I rang all four bells once, to be company. It stopped, and it waited.' },
   { t: 'The light', b: 'The lamp went over in the first year. The glass is whole. If someone carried it up to the Crown the beacon would throw a road across the reef, bright enough to steer by.' },
+  { t: 'The fish harbour', b: 'The village kept its fish behind this wall, with a net across so no tide could take them. The night the big one was stranded, her small one came in here after the herring, and now it cannot leave. The gate is old and will open once. At low water it would empty the place, and there is good iron on the floor. With the sea level at the wall, it could swim out. I have stood here with the crank in my hand on four different days. Now I have left it with the mother, at the Ribs, far to the south-east. Whoever opens this should see her first.' },
 ];

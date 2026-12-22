@@ -19,6 +19,7 @@ export const PLACES = [
   { id: 'wrecks', name: 'Ship Graveyard', x: -128, z: 214, r: 46, blurb: 'Every one of them came in on a high tide.' },
   { id: 'ribs', name: 'The Ribs', x: 172, z: 214, r: 32, blurb: 'It swam here once, over all of this.' },
   { id: 'lamp', name: 'The Fallen Light', x: 176, z: -196, r: 32, blurb: 'A lighthouse, lying down.' },
+  { id: 'pen', name: 'The Held Harbour', x: -98, z: -238, r: 36, blurb: 'The sea went out. This piece of it stayed.' },
   { id: 'deep', name: 'The Bell Deep', x: 26, z: -284, r: 42, blurb: 'The bell that rings when the tide turns.' },
 ];
 export const place = id => PLACES.find(p => p.id === id);
@@ -86,19 +87,40 @@ function shape(x, z) {
   return h;
 }
 
-let grid = null;
+// The Held Harbour: a ring wall on the sea bed that keeps its water when the sea leaves. Angles are atan2(z, x).
+export const PEN = { x: -98, z: -238, wall: 27, top: -3.1, lv: -3.75, floor: -7.4, dry: -7.8, gate: 3.14, ramp: [1.0, 1.5], stair: [2.0, 2.8] };
+export const penD = (x, z) => Math.hypot(x - PEN.x, z - PEN.z);
+export const penAt = (a, d) => [PEN.x + Math.cos(a) * d, PEN.z + Math.sin(a) * d];
+export const netY = d => PEN.lv + .2 - .25 * (1 - Math.min(1, d / 24) ** 2);
+export const WINCH = penAt(PEN.gate - .2, 27);
+function pen(h, x, z) {
+  const d = penD(x, z); if (d > 74) return h; let a = Math.atan2(z - PEN.z, x - PEN.x); if (a < -1.2) a += 6.2832; const n = .2 * noise(x / 6, z / 6, 87), T = PEN.top;
+  h = lerp(h, -6.3 + n * 2, 1 - smooth(34, 52, d));
+  if (d < 26) h = lerp(PEN.floor + n, -12.8, 1 - smooth(5, 11, d));
+  const along = ([p, q], lo, hi) => a > p - .1 && a < q + .06 && d > lo && d < hi ? clamp((a - p) / (q - p)) : -1;
+  if (Math.abs(d - PEN.wall) < 2.9) h = T; else { const o = along(PEN.ramp, 29, 34.2), i = along(PEN.stair, 18.4, 25); if (o >= 0) h = lerp(-6.2, T, o); if (i >= 0) h = lerp(T, PEN.floor, i); }
+  // the gate gap, and the cut the water leaves by
+  const gx = x - PEN.x, gz = Math.abs(z - PEN.z); if (gx < -20 && gz < 7) { const b = lerp(PEN.floor, -10.6, clamp((d - 28) / 34)); if (d < 31) { if (gz < 3) h = b; } else h = Math.min(h, lerp(b, h, smooth(3, 7, gz) + smooth(60, 74, d))); }
+  return h;
+}
+let grid = null, base0 = null;
 export function heights() {
   if (grid) return grid;
   grid = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) grid[j * N + i] = shape(i * CELL - HALF, j * CELL - HALF);
+  base0 = grid.slice(); // the ground before the harbour: old saves count things laid out on it
+  const i0 = Math.floor((PEN.x - 76 + HALF) / CELL), j0 = Math.floor((PEN.z - 76 + HALF) / CELL); for (let j = j0; j < j0 + 77; j++) for (let i = i0; i < i0 + 77; i++) grid[j * N + i] = pen(grid[j * N + i], i * CELL - HALF, j * CELL - HALF);
   return grid;
 }
-export function heightAt(x, z) {
-  const G = grid || heights(); let u = (x + HALF) / CELL, v = (z + HALF) / CELL;
+export const heightAt = (x, z) => sample(grid || heights(), x, z);
+export const baseHeightAt = (x, z) => { heights(); return sample(base0, x, z); };
+function sample(G, x, z) {
+  let u = (x + HALF) / CELL, v = (z + HALF) / CELL;
   u = clamp(u, 0, N - 1.001); v = clamp(v, 0, N - 1.001); const i = u | 0, j = v | 0, fx = u - i, fz = v - j, k = j * N + i;
   // same diagonal split as the drawn mesh, so feet sit on the ground you see
   return fx + fz <= 1 ? G[k] + (G[k + 1] - G[k]) * fx + (G[k + N] - G[k]) * fz
     : G[k + N + 1] + (G[k + N] - G[k + N + 1]) * (1 - fx) + (G[k + 1] - G[k + N + 1]) * (1 - fz);
 }
-export function slopeAt(x, z) { const e = 1.2; return Math.hypot(heightAt(x + e, z) - heightAt(x - e, z), heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e); }
+const slope = f => (x, z) => { const e = 1.2; return Math.hypot(f(x + e, z) - f(x - e, z), f(x, z + e) - f(x, z - e)) / (2 * e); };
+export const slopeAt = slope(heightAt), baseSlopeAt = slope(baseHeightAt);
 export function placeAt(x, z) { let b = null, bd = 1; for (const p of PLACES) { const d = Math.hypot(x - p.x, z - p.z) / p.r; if (d < bd) { bd = d; b = p; } } return b; }
