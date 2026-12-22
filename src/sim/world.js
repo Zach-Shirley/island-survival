@@ -26,7 +26,7 @@ export function makeWorld(seed) {
   for (const h of HULLS) { const L = h.len / 2, W = h.wid / 2; for (const s of [-1, 1]) { wall(h, -L * .72, s * W * .78, -L * .1, s * W, .5, 4); wall(h, L * .22, s * W * .96, L * .72, s * W * .62, .5, 4); } }
   col(SLIP.x - 1.6, SLIP.z - 1.8, SLIP.x + 1.6, SLIP.z - 1.8, .01, -99); // placeholder keeps ids steady
   const put = (type, x, z, extra) => { const n = { id: nodes.length, type, x, z, y: heightAt(x, z), rot: r() * 6.283, s: r.range(.85, 1.2), ...extra }; nodes.push(n); if (type === 'tree') col(x, z, x, z, .38, n.y + 9); if (type === 'palm') col(x, z, x, z, .3, n.y + 9); return n; };
-  const free = (x, z, gap) => nodes.every(n => hyp(n.x - x, n.z - z) > gap) && cols.every(c => segDist(c, x, z) > c.r + .8) && CLIMBS.every(c => hyp(c.foot[0] - x, c.foot[1] - z) > 5 && hyp(c.head[0] - x, c.head[1] - z) > 4);
+  const free = (x, z, gap) => nodes.every(n => hyp(n.x - x, n.z - z) > gap) && cols.every(c => segDist(c, x, z) > c.r + .8) && CLIMBS.every(c => hyp(c.foot[0] - x, c.foot[1] - z) > 5 && hyp(47 - x, -48 - z) > 4) /* where the rope first ended: moving this would renumber old saves */;
   // scatter n of a type in a disc, inside a height band
   const scatter = (type, n, cx, cz, rad, lo, hi, gap = 2.2, extra) => { let left = n; for (let t = 0; t < n * 60 && left; t++) { const a = r() * 6.283, d = Math.sqrt(r()) * rad, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, h = heightAt(x, z); if (h < lo || h > hi || slopeAt(x, z) > .8 || hyp(x, z) > EDGE - 6 || hyp(x - SLIP.x, z - SLIP.z) < 9 || hyp(x - POND.x, z - POND.z) < POND.r + 1) continue; if (!free(x, z, gap)) continue; put(type, x, z, extra); left--; } };
   const P = id => { const p = place(id); return [p.x, p.z]; };
@@ -69,6 +69,13 @@ export function makeWorld(seed) {
   scatter('fish', 4, 172, 214, 30, -11, -8, 7); scatter('jelly', 4, 172, 214, 30, -11, -8, 7); scatter('crate', 1, 160, 200, 14, -11, -8, 4); scatter('scrap', 5, 176, -196, 32, -9.5, -6, 6); scatter('sponge', 4, 176, -196, 32, -9.5, -6, 6); scatter('mussel', 5, 176, -196, 32, -9.5, -6, 6);
   [[36.5, 178], rot2(RIBS, 11, 2.4), rot2(LAMP, -LAMP.len / 2 - 2.5, 2.6)].forEach(([x, z], i) => put('page', x, z, { page: 8 + i }));
   const pk = { nodes, cols: cols.filter(c => c.top > -90), seed }; index(pk); return pk;
+}
+// What one night's high water left: finds strung along the contour it reached, most of them on the camp side.
+export function strandLine(w, seed, d, y) {
+  const r = rng(seed * 9176 + d * 7331 + 5), out = []; r(); r(); const n = y > 8 ? 10 : 7, k = (id, a, b) => [id, a, b], lots = [[k('wood', 2, 3)], [k('raw', 2, 3)], [k('kelp', 1, 2), k('shell', 1, 2)], [k('wood', 1, 2), k('cord', 1, 2)], [k('coconut', 1, 2)], [k('timber', 1, 2)]], good = [[k('iron', 1, 1), k('wood', 1, 1)], [k('timber', 2, 2), k('resin', 1, 2)], [k('iron', 1, 2)], [k('sponge', 1, 1), k('cord', 1, 2)]];
+  for (let t = 0; t < 500 && out.length < n; t++) { const a = r() < .75 ? .1 + r() * 2.9 : r() * 6.283, c = Math.cos(a), s = Math.sin(a); let R = 172; while (R > 6 && heightAt(c * R, s * R) < y) R -= 1; if (R < 8 || R > 168) continue; const x = c * R, z = s * R, h = heightAt(x, z); if (Math.abs(h - y) > 1 || slopeAt(x, z) > .8 || hyp(x - SLIP.x, z - SLIP.z) < 6 || hyp(x - POND.x, z - POND.z) < POND.r || out.some(q => hyp(q.x - x, q.z - z) < 11) || colsNear(w, x, z).some(q => segDist(q, x, z) < q.r + .8) || nodesNear(w, x, z).some(q => hyp(q.x - x, q.z - z) < 1.8)) continue;
+    const i = out.length, L = i < Math.min(5, 1 + Math.max(0, y) * .8) ? good : lots; out.push({ id: `s${d}-${i}`, type: 'wrack', x, z, y: h, rot: r() * 6.283, s: r.range(.9, 1.2), ys: L[Math.floor(r() * L.length)] }); }
+  return out;
 }
 export function segDist(c, x, z) { const dx = c.x2 - c.x1, dz = c.z2 - c.z1, L = dx * dx + dz * dz, t = L ? Math.max(0, Math.min(1, ((x - c.x1) * dx + (z - c.z1) * dz) / L)) : 0; return Math.hypot(x - c.x1 - dx * t, z - c.z1 - dz * t); }
 const B = 10, key = (i, j) => i * 1000 + j;

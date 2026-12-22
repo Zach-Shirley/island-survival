@@ -26,7 +26,7 @@ export const SLIP = { x: 14, z: 52, y: 9.4 };
 export const POND = { x: -38, z: 14, r: 13, y: 8.6 };
 export const SPAWN = { x: 18, z: 117 };
 // Rope points: the foot and head of the two climbs that need a climbing rope.
-export const CLIMBS = [{ id: 'crown', foot: [58, -36], head: [47, -48] }];
+export const CLIMBS = [{ id: 'crown', foot: [58, -36], head: [44.5, -51.5] }];
 
 const g = (x, z, cx, cz, r) => Math.exp(-((x - cx) ** 2 + (z - cz) ** 2) / (r * r));
 const pad = (h, x, z, cx, cz, r, y, soft = 0.55) => lerp(h, y, 1 - smooth(r * soft, r, Math.hypot(x - cx, z - cz)));

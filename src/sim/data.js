@@ -46,6 +46,7 @@ export const NODES = {
   compass: { name: 'Bell-keeper\'s locker', verb: 'Pry open', time: 2.5, need: 'pry', yields: [['compass', 1, 1]], again: 0 },
   bone: { name: 'Whale rib', verb: 'Cut free', time: 2, need: 'axe', yields: [['bone', 1, 1]], again: 0 },
   lens: { name: 'Lamp lens', verb: 'Pry loose', time: 2.5, need: 'pry', yields: [['lens', 1, 1]], again: 0 },
+  wrack: { name: 'Tide wrack', verb: 'Pick through', time: .9, yields: [], again: 1 },
   page: { name: 'Journal page', verb: 'Read', time: .3, again: 0 },
 };
 export const NEED_TEXT = { axe: 'Needs an axe', spear: 'Needs a spear', pry: 'Needs a pry bar', ironaxe: 'Needs an iron axe' };

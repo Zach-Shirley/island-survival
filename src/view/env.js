@@ -81,7 +81,7 @@ export class Env {
     this.hemi.color.copy(cur[5]); this.hemi.groundColor.copy(cur[6]); this.hemi.intensity = cur[7] * lerp(1, .72, 1 - dim) + (this.flash || 0) * 3;
     fog += .0042 * smooth(4.4, 5.8, h) * (1 - smooth(7.2, 9.4, h)) * (w.type === 'clear' ? 1 : .3); /* dawn mist */ U.uBio.value = (1 - day) * (.45 + .09 * Math.min(6, (d - 1) % 7)) * (w.type === 'storm' ? .5 : 1); U.uFog.value = fog; U.uCloud.value = cloud; U.uDay.value = day; U.uWind.value = wind; U.uRain.value = (w.type === 'rain' ? .6 : w.type === 'storm' ? 1 : 0) * wk; U.uSea.value = sea; U.uT.value += dt * (1); this.flash = Math.max(0, (this.flash || 0) - dt * 3); U.uFlash.value = this.flash * (.6 + .4 * Math.sin(this.flash * 60));
     U.uMoonCol.value.set(king > .3 ? '#ff5a3c' : '#e9e4d4'); U.uMoonR.value = king > .3 ? .15 : .035 + .007 * Math.min(6, (d - 1) % 7);
-    this.wetTop = Math.max(sea + .25, this.wetTop - dt * .045); if (this.wetTop > sea + 5) this.wetTop = sea + 5; U.uWetLine.value = Math.max(this.wetTop, U.uRain.value > .2 ? 60 * Math.min(1, U.uRain.value * 1.5) : -99); U.uUnder.value = cam.position.y < sea ? 1 : 0; U.uUnderCol.value.set('#0e5058').multiplyScalar(lerp(.12, 1, day) * dim); U.uPl.value.copy(cam.position); this.king = king; this.wind = wind;
+    this.wetTop = Math.max(sea + .25, this.wetTop - dt * .045 * (g.sit ? 24 : 1)); if (this.wetTop > sea + 5) this.wetTop = sea + 5; U.uWetLine.value = Math.max(this.wetTop, U.uRain.value > .2 ? 60 * Math.min(1, U.uRain.value * 1.5) : -99); U.uUnder.value = cam.position.y < sea ? 1 : 0; U.uUnderCol.value.set('#0e5058').multiplyScalar(lerp(.12, 1, day) * dim); U.uPl.value.copy(cam.position); this.king = king; this.wind = wind;
   }
   static far = 900;
 }

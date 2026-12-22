@@ -1,7 +1,7 @@
 // The whole game, without drawing. step(dt, input) moves it on; everything else is an action the player can take.
 import { clamp, lerp, smooth, hyp, rng } from './util.js';
 import { heightAt, slopeAt, placeAt, SLIP, POND, SPAWN, CLIMBS, EDGE, HALF, PLACES } from './terrain.js';
-import { makeWorld, colsNear, nodesNear, segDist, STACKS, BELLS, chanX } from './world.js';
+import { makeWorld, strandLine, colsNear, nodesNear, segDist, STACKS, BELLS, chanX } from './world.js';
 import { ITEMS, NODES, RECIPES, STRUCTS, BOAT, PAGES, HOUR, BASE_LOAD, BASKET_LOAD, NEED_TEXT } from './data.js';
 import { heldTide, weatherAt, dayOf, clockOf, isNight, daylight, isKing, nextKing, weatherPlan } from './tide.js';
 
@@ -16,7 +16,7 @@ export class Game {
     this.s = {
       v: 1, seed, mode: opts.mode || 'castaway', t: 8, phase: 'play', rs: seed * 31 + 7,
       p: { x: SPAWN.x, z: SPAWN.z, y: 0, vx: 0, vy: 0, vz: 0, yaw: 0, health: 70, food: 60, water: 55, warmth: 62, stamina: 100, breath: 100, wet: .8 },
-      inv: {}, sips: 0, held: '', torch: 0, structs: [], sid: 1, taken: {}, packs: [], pages: [], visited: ['cove'], seen: {}, boat: {}, boatIn: {}, beacon: 0, goal: 0, claw: 160,
+      inv: {}, sips: 0, held: '', torch: 0, structs: [], sid: 1, taken: {}, strand: null, packs: [], pages: [], visited: ['cove'], seen: {}, boat: {}, boatIn: {}, beacon: 0, goal: 0, claw: 160,
       stats: { play: 0, deaths: 0, crabs: 0, gathered: 0, cooked: 0, swum: 0, walked: 0, deepest: 0, slept: 0, swept: 0, rings: 0, holed: 0 }, flags: {}, bed: null, sail: null, cause: '', bells: [], holds: [], lens: 0,
     };
     this.boot(); this.s.p.y = heightAt(SPAWN.x, SPAWN.z);
@@ -26,7 +26,7 @@ export class Game {
   boot() {
     this.world = worldFor(this.s.seed); this.r = rng(1); this.r.set(this.s.rs || 1);
     this.crabs = []; this.claw = { x: 26, z: -270, yaw: 0, st: 'idle', cd: 0, wind: 0, home: 0 };
-    this.events = []; this.hold = 0; this.target = null; this.cd = 0; this.spawnT = 4; this.tick = 0; this.sleep = null; this.fall = 0; this.strike = null; this.strikeT = 6; this.near = []; this.lastSea = this.sea; this.warnT = 0; this.hurtT = 0;
+    this.events = []; this.hold = 0; this.target = null; this.cd = 0; this.spawnT = 4; this.tick = 0; this.sleep = null; this.sit = null; this.fall = 0; this.strike = null; this.strikeT = 6; this.near = []; this.lastSea = this.sea; this.warnT = 0; this.hurtT = 0; this.strand = []; this.strandD = 0; this.stepStrand();
   }
   ev(type, d = {}) { this.events.push({ type, ...d }); if (this.events.length > 80) this.events.shift(); }
   say(text, tone = '') { this.ev('say', { text, tone }); }
@@ -128,6 +128,7 @@ export class Game {
       const N = NODES[n.type]; const ok = !N.need || this.need(N.need); let time = N.time; if (N.need === 'axe' && this.has('ironaxe')) time *= .5; if (sea > n.y + 1.3) time *= 1.4;
       return { kind: 'node', n, label: N.name, verb: N.verb, time, ok, why: ok ? '' : NEED_TEXT[N.need] };
     });
+    for (const n of this.strand) if (!this.isTaken(n) && sea < n.y + .5) consider(n.x, n.y, n.z, .2, () => ({ kind: 'node', n, label: NODES.wrack.name, verb: NODES.wrack.verb, time: NODES.wrack.time, ok: true, why: '' }));
     for (const q of this.s.structs) consider(q.x, q.y, q.z, STRUCTS[q.kind].r * .6, () => {
       const S = STRUCTS[q.kind], o = { kind: 'struct', q, label: S.name, time: .15, ok: true, why: '' };
       if (q.kind === 'fire') { o.verb = q.fuel > 0 ? 'Cook and craft' : 'Relight'; o.sub = q.fuel > 0 ? `${Math.max(1, Math.round(q.fuel))} h of fuel${!this.shelterNear(q.x, q.z, 4.5) && this.weather.k > .3 && /rain|storm/.test(this.weather.type) ? `. The ${this.weather.type} is eating it: it needs a shelter beside it` : ''}` : 'Out. Needs driftwood'; }
@@ -178,10 +179,10 @@ export class Game {
   gather(n) {
     const N = NODES[n.type], s = this.s; let got = 0, tried = 0;
     if (n.type === 'page') { s.taken[n.id] = -1; s.pages.push(n.page); this.ev('page', { i: n.page }); return true; }
-    let ys = N.yields; if (N.loot) { const q = this.r(); ys = [['iron', 2, 3], q < .35 ? ['cord', 3, 4] : q < .6 ? ['dried', 2, 3] : q < .8 ? ['salve', 1, 2] : ['resin', 3, 4]]; }
+    let ys = n.ys || N.yields; if (N.loot) { const q = this.r(); ys = [['iron', 2, 3], q < .35 ? ['cord', 3, 4] : q < .6 ? ['dried', 2, 3] : q < .8 ? ['salve', 1, 2] : ['resin', 3, 4]]; }
     for (const [id, a, b] of ys) { const k = this.r.int(a, b); tried += k; got += this.give(id, k); }
     if (!got && tried) { this.say('Too heavy to carry. Store or drop something.', 'warn'); return false; }
-    s.taken[n.id] = N.again ? (this.day - 1 + N.again) * 24 + 6 : -1; s.stats.gathered++; this.ev('gather', { n }); if (n.type === 'lens') this.say('Whole, after all this. It belongs in a light. The old beacon on the Crown has an empty cradle.', 'good'); if (n.type === 'bone' && !s.flags.bone) { s.flags.bone = 1; this.say('Light, and hard as iron. Three of these would brace the boat.', 'good'); } return true;
+    s.taken[n.id] = N.again && !n.ys ? (this.day - 1 + N.again) * 24 + 6 : -1; s.stats.gathered++; this.ev('gather', { n }); if (n.type === 'lens') this.say('Whole, after all this. It belongs in a light. The old beacon on the Crown has an empty cradle.', 'good'); if (n.type === 'bone' && !s.flags.bone) { s.flags.bone = 1; this.say('Light, and hard as iron. Three of these would brace the boat.', 'good'); } return true;
   }
 
   // --- boat ----------------------------------------------------------------
@@ -218,6 +219,34 @@ export class Game {
       this.s.phase = 'play'; this.s.sail = null; delete this.s.boat.planks; delete this.s.boat.stores; this.s.boatIn.planks = { timber: 8, resin: 5, iron: 4 }; this.s.boatIn.stores = { dried: 3 }; this.say('The reef holed her. The tide carries you both back up the hill. She needs patching and fresh stores.', 'bad'); this.s.stats.holed++; this.ev('wrecked'); Object.assign(p, { x: SLIP.x + 5, z: SLIP.z - 6, y: heightAt(SLIP.x + 5, SLIP.z - 6), health: Math.max(30, p.health - 20) }); this.skip(((31 - this.clock) % 24) || 24); }
   }
 
+  // --- what the sea leaves behind ---------------------------------------------
+  // Every night's high water leaves a line of wrack at its mark, gone with the next. The higher it came, the better the finds.
+  stepStrand() {
+    const s = this.s, d = Math.floor((s.t - 2) / 24); if (d < 1) return; if (!s.strand || s.strand.d !== d) { for (const k in s.taken) if (k[0] === 's') delete s.taken[k]; s.strand = { d, y: +(this.tideAt(d * 24 + 1) - .25).toFixed(2) }; }
+    if (this.strandD === s.strand.d) return; this.strandD = s.strand.d; this.strand = strandLine(this.world, s.seed, s.strand.d, s.strand.y); this.ev('strand');
+  }
+  // --- sitting it out -----------------------------------------------------------
+  // The same rules, only faster: hunger, thirst, cold, crabs and weather all run exactly as if you had stood there.
+  waitChoices() {
+    const s = this.s, h = this.clock, t = s.t, day0 = t - h, L = [], add = (label, at) => { if (at - t > .3) L.push({ label, at, h: at - t }); }, next = (c) => day0 + (h < c - .3 ? c : c + 24);
+    if (this.boatReady && !this.afloat) { let q = 0; while (q < 20 && this.seaIn(t + q) <= SLIP.y + .95) q += .1; if (q < 20) add('Until the tide lifts the boat', t + q); }
+    if (this.held) add('Until the sea lets go', this.held); if (h < 12.7) add('Until low water', next(13));
+    if (h < 6 || h > 16) add('Until first light', next(6)); if (h > 6 && h < 18.7) add('Until dusk', next(19)); add('One hour', t + 1); return L;
+  }
+  waitCost(h) { const p = this.s.p; return { food: Math.min(p.food, h * HOUR * .068), water: Math.min(p.water, h * HOUR * .098), cold: (this.chill || 0) < -1 || isNight(this.s.t + h) && !this.fireNear(p.x, p.z, 5) }; }
+  // Crabs only matter if they can get at you: not beside a lit fire, and not above the height they climb to.
+  crabRisk(r) { const p = this.s.p; return !this.fireNear(p.x, p.z, 5) && p.y - this.sea <= this.crabReach() && this.crabs.some(c => { const d = hyp(c.x - p.x, c.z - p.z); return d < r || c.st === 'hunt' && d < 30; }); }
+  waitCheck() { const p = this.s.p; if (this.s.phase !== 'play') return 'Not now'; if (this.sea > p.y - .15) return 'Find dry ground first'; if (this.crabRisk(14)) return 'Not with crabs this close. A lit fire would keep them off'; return this.claw.st === 'hunt' && hyp(this.claw.x - p.x, this.claw.z - p.z) < 45 ? 'Not with that thing awake' : ''; }
+  startSit(at) { const why = this.waitCheck(); if (why) { this.say(why + '.', 'warn'); return false; } const p = this.s.p; this.sit = { at, cold: p.warmth < 25 ? p.warmth <= 0 ? 2 : 1 : 0, food: p.food < 12, water: p.water < 12, fire: !!this.fireNear(p.x, p.z, 5), hp: p.health }; this.s.flags.waited = 1; this.ev('sit'); return true; }
+  stand(why, tone = 'warn') { if (!this.sit) return; this.sit = null; this.ev('stand', { why }); if (why) this.say(why, tone); }
+  stepSit(dt, inp) {
+    if (hyp(inp.mx, inp.mz) > .2 || inp.jump || inp.attack || inp.use && !this.sit.used) return this.stand(''); const still = { ...NOINPUT(), yaw: inp.yaw }, play = this.s.stats.play;
+    for (let i = 0; i < 24 && this.sit; i++) { const S = this.sit, p = this.s.p; this.inner(dt, still); if (this.s.phase !== 'play' || !this.sit) break;
+      if (this.s.t >= S.at) { this.stand('', ''); this.ev('sat'); } else if (p.health < S.hp - 6) this.stand('Get up. Something is wrong.', 'bad'); else if (this.crabRisk(11)) this.stand('Something is moving on the stones. You get up.'); else if (this.sea > p.y - .12) this.stand('The water has reached your feet.'); else if (this.strike) this.stand('Your hair stands on end. Move!', 'bad');
+      else if (S.cold < 1 && p.warmth < 25) this.stand('You are too cold to sit still.'); else if (S.cold < 2 && p.warmth <= 0) this.stand('You are freezing. Sitting here will kill you.', 'bad'); else if (!S.water && p.water < 12) this.stand('Your mouth is dry. You need water.'); else if (!S.food && p.food < 12) this.stand('Hunger gets you up.'); else if (S.fire && !this.fireNear(p.x, p.z, 5)) this.stand('Your fire has gone out.'); }
+    this.s.stats.play = play; this.s.stats.sat = (this.s.stats.sat || 0) + dt;
+  }
+
   // --- time ----------------------------------------------------------------
   // Structures, fires and floods; used live and when time jumps
   worldTick(h) {
@@ -232,7 +261,7 @@ export class Game {
   }
   skip(hours) { for (let q = 0; q < hours; q += .25) { this.s.t += .25; this.worldTick(.25); } this.crabs = []; this.lastSea = this.sea; }
   startRest(mode) { // 'dawn' or a number of hours
-    const p = this.s.p, sh = this.shelterNear(p.x, p.z, 4.5) || mode !== 'dawn' && this.fireNear(p.x, p.z, 4.5); if (!sh || this.swimming) return false; let h = mode === 'dawn' ? ((30 - this.clock) % 24) || 24 : mode; if (mode === 'dawn' && h > 14) return false; if (this.crabs.some(c => hyp(c.x - p.x, c.z - p.z) < 14)) { this.say('Not with crabs this close.', 'warn'); return false; }
+    const p = this.s.p, sh = this.shelterNear(p.x, p.z, 4.5) || mode !== 'dawn' && this.fireNear(p.x, p.z, 4.5); if (!sh || this.swimming) return false; let h = mode === 'dawn' ? ((30 - this.clock) % 24) || 24 : mode; if (mode === 'dawn' && h > 14) return false; if (this.crabRisk(14)) { this.say('Not with crabs this close. A lit fire would keep them off.', 'warn'); return false; }
     this.sleep = { left: h, sh, dawn: mode === 'dawn' }; this.ev('sleep', { h }); return true;
   }
   wake(why) { if (!this.sleep) return; this.sleep = null; this.ev('wake', { why }); if (why) this.say(why, 'warn'); }
@@ -263,7 +292,7 @@ export class Game {
   }
   damage(n, why, soft) { const p = this.s.p; if (this.god || this.s.phase !== 'play') return; p.health -= n; this.s.cause = why; if (!soft) { this.hurtT = .5; this.ev('hurt', { n, why }); if (this.sleep) this.wake('You are hurt!'); } if (p.health <= 0) this.die(why); }
   die(why) {
-    const s = this.s, p = s.p; p.health = 0; s.stats.deaths++; this.sleep = null; const at = { why, day: this.day, clock: this.clock, sea: this.sea, y: p.y, rising: this.rising, shore: placeAt(p.x, p.z)?.name || '' };
+    const s = this.s, p = s.p; p.health = 0; s.stats.deaths++; this.sleep = null; this.sit = null; const at = { why, day: this.day, clock: this.clock, sea: this.sea, y: p.y, rising: this.rising, shore: placeAt(p.x, p.z)?.name || '' };
     this.lastDeath = at;
     if (s.mode === 'onelife') { s.phase = 'dead'; this.ev('dead', at); return; }
     const items = {}; let any = 0; for (const k in s.inv) if (!ITEMS[k].key) { items[k] = s.inv[k]; any = 1; delete s.inv[k]; } if (any) { s.packs.push({ x: p.x, z: p.z, items }); this.trimPacks(); }
@@ -339,9 +368,13 @@ export class Game {
 
   // --- one tick ------------------------------------------------------------
   step(dt, inp) {
-    const s = this.s, p = s.p; this.tick++; if (s.phase === 'won' || s.phase === 'dead') return; s.stats.play += dt;
-    if (s.phase === 'sail') { s.t += dt / HOUR; this.stepSail(dt, inp); return; }
-    if (this.sleep) { this.stepSleep(dt); this.tides(); return; }
+    const s = this.s; this.tick++; if (s.phase === 'won' || s.phase === 'dead') return; s.stats.play += dt;
+    if (s.phase === 'sail') { this.sit = null; s.t += dt / HOUR; this.stepSail(dt, inp); return; }
+    if (this.sleep) { this.sit = null; this.stepSleep(dt); this.tides(); this.stepStrand(); return; }
+    if (this.sit) return this.stepSit(dt, inp); this.inner(dt, inp);
+  }
+  inner(dt, inp) {
+    const s = this.s, p = s.p; if (this.sit) this.tick++;
     const d0 = this.day; s.t += dt / HOUR; this.worldTick(dt / HOUR); if (this.day !== d0) this.ev('midnight');
     if (Number.isFinite(inp.yaw)) p.yaw = inp.yaw; this.move(dt, inp); this.needs(dt); if (s.phase !== 'play') return; this.stepCrabs(dt); if (s.phase !== 'play') return;
     this.cd -= dt; this.hurtT -= dt; if (inp.attack) this.swing();
@@ -349,7 +382,7 @@ export class Game {
     // using things
     if (this.tick % 3 === 0 || !this.target) { const T = this.findTarget(), a = this.target; if (!(a && T && a.kind === T.kind && a.n === T.n && a.q === T.q && a.k === T.k && a.to === T.to)) this.hold = 0; this.target = T; }
     if (inp.use && this.target && this.target.ok && !this.usedUp) { this.hold += dt; if (this.hold >= this.target.time) { this.hold = 0; this.usedUp = this.target.kind !== 'node'; this.use(); this.target = null; } } else if (!inp.use) { this.hold = 0; this.usedUp = false; }
-    this.lightning(dt); this.tides(); if (this.tick % 10 === 0) { this.explore(); this.goals(); this.omens(); }
+    this.lightning(dt); this.tides(); if (this.tick % 10 === 0) { this.explore(); this.goals(); this.omens(); this.stepStrand(); }
   }
   lightning(dt) { const p = this.s.p, w = this.weather; if (this.strike) { this.strike.t -= dt; if (this.strike.t <= 0) { const q = this.strike; this.strike = null; this.ev('strike', q); if (hyp(q.x - p.x, q.z - p.z) < 6) this.damage(42, 'lightning'); } return; } if (w.type !== 'storm' || w.k < .6) return; this.strikeT -= dt; if (this.strikeT <= 0) { this.strikeT = 7 + this.r() * 6; if (p.y > 22 && this.r() < .5 && !this.shelterNear(p.x, p.z)) { this.strike = { x: p.x, z: p.z, y: p.y, t: 3 }; this.say('Your hair stands on end. Move!', 'bad'); } else this.ev('flash'); } }
   tides() { // the bell, and the warning when the way home is closing
@@ -357,7 +390,7 @@ export class Game {
     if (this.sleep) return; this.warnT -= 1 / 60; if (r && p.y < this.highAt(this.day) && p.y < 1 && this.warnT <= 0 && h > 13 && h < 24) { const m = this.sea - p.y; if (m < .6 && this.seaIn(this.s.t + 1.2) > p.y - .1 && hyp(p.x, p.z) > 135) { this.warnT = 40; this.say('The sea is at your heels. Get to high ground.', 'bad'); } }
   }
   omens() { // the morning sky always gives fair warning
-    const d = this.day, h = this.clock; if (h < 8 || h > 12 || this.s.flags.omen === d || d < 2) return; this.s.flags.omen = d; if (isKing(d)) return this.say('The air is dead still. The big tide comes tonight. Nothing below the Crown will stay dry.', 'warn'); const w = weatherPlan(this.s.seed, d)[0]; if (!w || w.type === 'fog') return;
+    const d = this.day, h = this.clock; if (!this.s.flags.strand && this.strand.length && h > 5.5 && h < 8) { this.s.flags.strand = 1; return this.say('The night tide has left a line of wrack along the shore. Pick through it before the next one takes it back.', ''); } if (h < 8 || h > 12 || this.s.flags.omen === d || d < 2) return; this.s.flags.omen = d; if (isKing(d)) return this.say('The air is dead still. The big tide comes tonight. Nothing below the Crown will stay dry.', 'warn'); const w = weatherPlan(this.s.seed, d)[0]; if (!w || w.type === 'fog') return;
     this.say({ storm: 'Yellow sky and a long swell. A storm by evening. You will want shelter, and a fire under it.', rain: 'Clouds are stacking in the west. Rain later today.', heat: 'No wind at all. Today will be hot. Carry water.' }[w.type], w.type === 'storm' ? 'warn' : ''); }
   explore() { const p = this.s.p, q = placeAt(p.x, p.z); this.where = q; if (q && !this.s.visited.includes(q.id) && Math.abs(p.y - heightAt(p.x, p.z)) < 3) { this.s.visited.push(q.id); this.ev('place', { q }); } }
   goals() { const G = GOALS[this.s.goal]; if (G && G.done(this)) { this.s.goal++; this.ev('goal', { i: this.s.goal, prev: G }); } }

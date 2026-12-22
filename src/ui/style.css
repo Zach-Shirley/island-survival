@@ -40,3 +40,6 @@ label.set{display:grid;grid-template-columns:150px 1fr 48px;gap:12px;align-items
 #load{position:fixed;left:50%;bottom:18%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:#160b0df0;color:#f6e9df;font-size:17px;pointer-events:none;z-index:9}
 #prompt .hull{display:inline-block;width:150px;height:9px;border-radius:6px;background:#ffffff22;margin-left:10px;overflow:hidden;vertical-align:middle}#prompt .hull u{display:block;height:100%;background:#e9c08a;border-radius:6px;transition:width .3s}#prompt .hull.low u{background:#d9482f}
 #prompt:has(.sailing){top:auto;bottom:86px}
+
+.waits{display:grid;gap:8px;margin:12px 0}.waits button{display:flex;justify-content:space-between;align-items:center;gap:14px;text-align:left}.waits small{color:var(--dim);text-align:right}
+.atsea #stam,.atsea #hand,.atsea #needs,.atsea #goal{display:none}
