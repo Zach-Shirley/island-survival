@@ -277,7 +277,7 @@ export class Game {
   }
   waitCost(h) { const p = this.s.p; return { food: Math.min(p.food, h * 2.04), water: Math.min(p.water, h * 2.94), cold: (this.chill || 0) < -1 || isNight(this.s.t + h) && !this.fireNear(p.x, p.z, 5) }; }
   // Crabs only matter if they can get at you: not beside a lit fire, and not above the height they climb to.
-  crabRisk(r) { const p = this.s.p; return !this.fireNear(p.x, p.z, 5) && p.y - this.sea <= this.crabReach() && this.crabs.some(c => { const d = hyp(c.x - p.x, c.z - p.z); return d < r || c.st === 'hunt' && d < 30; }); }
+  crabRisk(r) { const p = this.s.p; return !this.fireNear(p.x, p.z, 5) && p.y - this.sea <= this.crabReach() + 1.5 /* a rising sea lifts them: count the ones just below you */ && this.crabs.some(c => { const d = hyp(c.x - p.x, c.z - p.z); return d < r || c.st === 'hunt' && d < 30; }); }
   waitCheck() { const p = this.s.p; if (this.s.phase !== 'play') return 'Not now'; if (this.sea > p.y - .15) return 'Find dry ground first'; if (this.crabRisk(14)) return 'Not with crabs this close. A lit fire would keep them off'; return this.claw.st === 'hunt' && hyp(this.claw.x - p.x, this.claw.z - p.z) < 45 ? 'Not with that thing awake' : ''; }
   startSit(at) { const why = this.waitCheck(); if (why) { this.say(why + '.', 'warn'); return false; } const p = this.s.p; this.sit = { at, cold: p.warmth < 25 ? p.warmth <= 0 ? 2 : 1 : 0, food: p.food < 12, water: p.water < 12, fire: !!this.fireNear(p.x, p.z, 5), hp: p.health }; this.s.flags.waited = 1; this.ev('sit'); return true; }
   stand(why, tone = 'warn') { if (!this.sit) return; this.sit = null; this.ev('stand', { why }); if (why) this.say(why, tone); }
@@ -310,6 +310,7 @@ export class Game {
   stepSleep(dt) {
     const S = this.sleep, p = this.s.p, s = this.s, h = Math.min(S.left, dt / HOUR * 26); S.left -= h; s.t += h; s.stats.slept += h; this.worldTick(h); this.needs(h * HOUR, .42, true);
     const sea = this.sea; if (!s.structs.includes(S.sh)) return this.wake('The sea has reached your camp!'); if (sea > p.y + .12 && S.sh.kind !== 'hut') return this.wake('Cold water wakes you. The sea is at your feet.');
+    const cold = p.warmth <= 0 ? 0 : p.warmth < 18 ? 1 : 2; if (cold < (S.cold ?? cold)) return this.wake(cold ? 'The cold wakes you. Feed your fire, or eat something hot.' : 'You wake freezing. Get to a fire.'); S.cold = cold;
     if (p.health < 25 && p.health < (S.h0 ?? p.health)) return this.wake('You wake shaking. Something is wrong.'); S.h0 = p.health;
     if (S.sh.kind !== 'hut' && isNight(s.t) && p.y - sea < this.crabReach() && !this.fireNear(p.x, p.z, 7) && this.r() < h * .3) { this.wake('Something is scraping close by.'); this.spawnCrab(9, 16); return; }
     p.health = Math.min(100, p.health + h * (p.food > 15 && p.water > 15 ? 3 : 0));
@@ -320,7 +321,7 @@ export class Game {
   needs(dt, k = 1, asleep = false) {
     const p = this.s.p, w = this.weather, day = daylight(this.s.t), coat = this.has('coat'), inW = this.wsea - p.y, sprint = this.sprinting ? 1.35 : 1;
     const q = 30 / HOUR; p.food = Math.max(0, p.food - dt * k * q * .068 * sprint); p.water = Math.max(0, p.water - dt * k * q * .098 * sprint * (w.type === 'heat' ? 1 + .7 * w.k : 1));
-    const sh = this.shelterNear(p.x, p.z), cov = sh ? (sh.kind === 'hut' ? 1 : .65) : 0, fire = this.fireNear(p.x, p.z, 5);
+    const own = asleep && this.sleep?.sh, sh = own && own.kind !== 'fire' ? own : this.shelterNear(p.x, p.z) /* asleep, you are under the roof you chose, wherever you stood when you lay down */, cov = sh ? (sh.kind === 'hut' ? 1 : .65) : 0, fire = this.fireNear(p.x, p.z, 5);
     // wetness
     if (inW > .5) p.wet = Math.min(1, p.wet + dt * (inW > 1.2 ? .8 : .12) * (coat ? .6 : 1)); else { const rain = (w.type === 'rain' ? .02 : w.type === 'storm' ? .035 : 0) * w.k * (1 - cov) * (coat ? .3 : 1); p.wet = clamp(p.wet + dt * (rain - (fire ? .05 : .011 + .008 * day * (w.type === 'heat' ? 2 : 1)))); }
     // warmth, per real minute
@@ -372,7 +373,7 @@ export class Game {
   }
 
   // --- crabs ---------------------------------------------------------------
-  spawnCrab(a, b) { const p = this.s.p, sea = this.sea; for (let t = 0; t < 22; t++) { const q = this.r() * 6.283, d = this.r.range(a, b), x = p.x + Math.cos(q) * d, z = p.z + Math.sin(q) * d, h = heightAt(x, z); if (h > sea + (a < 20 ? 3 : .3) || h < sea - 1.6 || hyp(x, z) > EDGE - 5) continue; const big = this.r() < Math.max(0, this.day - 3) * .1; this.crabs.push({ id: this.tick + this.r(), x, z, y: h, yaw: 0, st: 'roam', hp: big ? 48 : 28, big, cd: 1, wind: 0, t: 0, gx: x, gz: z, brave: 0 }); return true; } return false; }
+  spawnCrab(a, b) { const p = this.s.p, sea = this.sea; for (let t = 0; t < 22; t++) { const q = this.r() * 6.283, d = this.r.range(a, b), x = p.x + Math.cos(q) * d, z = p.z + Math.sin(q) * d, h = heightAt(x, z); if (h > sea + (a < 20 ? 3 : .3) || h < sea - 1.6 || hyp(x, z) > EDGE - 5) continue; const big = this.r() < Math.min(.4, Math.max(0, this.day - 3) * .1); this.crabs.push({ id: this.tick + this.r(), x, z, y: h, yaw: 0, st: 'roam', hp: big ? 48 : 28, big, cd: 1, wind: 0, t: 0, gx: x, gz: z, brave: 0 }); return true; } return false; }
   stepCrabs(dt) {
     const p = this.s.p, sea = this.sea, w = this.weather, night = isNight(this.s.t), fog = w.type === 'fog' && w.k > .5, active = night || fog, reach = this.crabReach();
     this.spawnT -= dt; if (this.spawnT <= 0) { this.spawnT = 3.5; const d = dayOf(this.s.t - 8), king = isKing(d) && night, max = king ? 6 : fog && !night ? 2 : [0, 1, 2, 3, 3, 4, 4][Math.min(6, d)] || 4; if (active && this.crabs.length < max && p.y - sea < reach + 7 && !this.isSwim && this.r() < (d === 1 ? .35 : .6)) this.spawnCrab(26, 52); }
@@ -387,7 +388,7 @@ export class Game {
       else if (c.wind > 0) { c.wind -= dt; if (c.wind <= 0) { c.cd = 1.5; if (d < 2.35) { this.damage(c.big ? 17 : 11, 'crabs'); this.ev('crabhit', { c }); } } }
       else if (fire) { tx = c.x - (fire.x - c.x) * 2; tz = c.z - (fire.z - c.z) * 2; sp = 3.4; }
       else if (c.st === 'hunt') { if (torch && c.brave <= 0 && d < 5) { tx = c.x - dx; tz = c.z - dz; sp = 3; c.br = (c.br || 0) + dt; if (c.br > 5) { c.br = 0; c.brave = 1.3; } } else if (torch && c.brave <= 0 && d < 6) { sp = 0; c.br = (c.br || 0) + dt; if (c.br > 5) { c.br = 0; c.brave = 1.3; } } else if (d > 1.75) { tx = p.x; tz = p.z; sp = c.big ? 3.5 : 3.9; } else if (c.cd <= 0) { c.wind = .6; this.ev('crabwind', { c }); } c.brave -= dt; }
-      else { if (c.t <= 0) { c.t = 2 + this.r() * 3; const a = active ? Math.atan2(dz, dx) + (this.r() - .5) * 2.4 : this.r() * 6; c.gx = c.x + Math.cos(a) * 9; c.gz = c.z + Math.sin(a) * 9; } tx = c.gx; tz = c.gz; sp = 1.7; }
+      else { if (c.t <= 0) { c.t = 2 + this.r() * 3; const a = high && d < 12 ? Math.atan2(-dz, -dx) + (this.r() - .5) * 1.8 /* they do not wait at the feet of someone they cannot reach */ : active ? Math.atan2(dz, dx) + (this.r() - .5) * 2.4 : this.r() * 6; c.gx = c.x + Math.cos(a) * 9; c.gz = c.z + Math.sin(a) * 9; } tx = c.gx; tz = c.gz; sp = 1.7; }
       const ex = tx - c.x, ez = tz - c.z, l = hyp(ex, ez); c.mv = 0;
       if (l > .2 && sp) { const sx = ex / l * sp * dt, sz = ez / l * sp * dt; let ux = c.x + sx, uz = c.z + sz; const h = heightAt(ux, uz); if ((h - sea > reach && h > c.y) || slopeAt(ux, uz) > 1.6 || (h < sea - 3.5 && h < c.y) || c.pit && penD(ux, uz) > 23.5) { c.t = 0; } else { for (const k of colsNear(this.world, ux, uz)) { const q = segDist(k, ux, uz); if (k.top > h + .3 && q < k.r + .5) { const vx = ux - (k.x1 + k.x2) / 2, vz = uz - (k.z1 + k.z2) / 2, m = hyp(vx, vz) || 1; ux += vx / m * (k.r + .5 - q) + -vz / m * sp * dt * .8; uz += vz / m * (k.r + .5 - q) + vx / m * sp * dt * .8; } } for (const q of this.s.structs) if (q.kind === 'stakes' && hyp(q.x - ux, q.z - uz) < 1.7) { ux = c.x - sx * 3; uz = c.z - sz * 3; if (!c.sk || c.sk <= 0) { c.hp -= 9; c.sk = 1; c.flash = .15; q.hp -= 6; this.ev('stake'); if (q.hp <= 0) { this.s.structs.splice(this.s.structs.indexOf(q), 1); this.say('A stake fence broke.', 'warn'); } } break; } c.x = ux; c.z = uz; c.mv = sp; } c.yaw = Math.atan2(ex, ez); }
       c.sk = (c.sk || 0) - dt; for (const o of this.crabs) if (o !== c) { const a = c.x - o.x, b = c.z - o.z, m = hyp(a, b); if (m < 1.3 && m > .01) { c.x += a / m * dt * 2; c.z += b / m * dt * 2; } } c.y = heightAt(c.x, c.z);
