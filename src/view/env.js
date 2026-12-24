@@ -41,7 +41,7 @@ export function makeTextures() {
   const S = 256, d = new Uint8Array(S * S * 4); // tiling noise: r coarse, g medium, b fine, a cellular-ish
   const tile = (x, y, f, o, s) => { let v = 0, a = .5; for (let i = 0; i < o; i++) { const q = f * 2 ** i, u = x / S * q, w = y / S * q; const n = (i1, j1) => noise(i1, j1, s + i); const fx = x / S, fy = y / S; v += a * ((n(u, w) * (1 - fx) + n(u - q, w) * fx) * (1 - fy) + (n(u, w - q) * (1 - fx) + n(u - q, w - q) * fx) * fy); a *= .5; } return v; };
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = (y * S + x) * 4; d[k] = clamp(.5 + tile(x, y, 4, 4, 3) * .9) * 255; d[k + 1] = clamp(.5 + tile(x, y, 9, 3, 23) * .95) * 255; d[k + 2] = clamp(.5 + tile(x, y, 36, 2, 43) * 1.1) * 255; d[k + 3] = clamp(1 - Math.abs(tile(x, y, 7, 3, 63)) * 2.4) * 255; }
-  const n = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); n.wrapS = n.wrapT = THREE.RepeatWrapping; n.magFilter = THREE.LinearFilter; n.minFilter = THREE.LinearMipmapLinearFilter; n.generateMipmaps = true; n.anisotropy = 4; n.needsUpdate = true; U.uN.value = n;
+  const n = new THREE.DataTexture(d, S, S, THREE.RGBAFormat); n.wrapS = n.wrapT = THREE.RepeatWrapping; n.magFilter = THREE.LinearFilter; n.minFilter = THREE.LinearMipmapLinearFilter; n.generateMipmaps = true; n.anisotropy = 2; n.needsUpdate = true; U.uN.value = n;
 }
 
 const PAL = { // zenith, horizon, sun glow, light colour, light strength, ambient sky, ambient ground, ambient strength

@@ -17,17 +17,17 @@ export function makeGround() {
 }
 function groundMat() {
   return mat({ std: 1, color: '#fff' }, {
-    key: 'ground', decl: 'float gWet, gGrass, gPud, ledge; vec3 gN;',
+    key: 'ground', decl: 'float gVar, gWet, gGrass, gPud, ledge; vec3 gN;',
     color: `
     { vec3 p=vWP; float h=p.y; vec4 n1=nz(p.xz*.013), n2=nz(p.xz*.061), n3=nz(p.xz*.31); float cd=distance(p,cameraPosition), cl=1.-smoothstep(3.,14.,cd); vec4 n4=nz(p.xz*1.7+n3.rg*.05); vec3 wn=(vec4(vNormal,0.)*viewMatrix).xyz; float dx=-2.8*wn.x/max(.15,wn.y), dz=-2.8*wn.z/max(.15,wn.y); /* the slope, as the mesh carries it */ float sl=length(vec2(dx,dz))/2.8;
       float hh=h+(n2.r-.5)*1.6+(n1.r-.5)*1.4;
       vec3 sand=mix(vec3(.70,.55,.36),vec3(.80,.66,.46),n2.g)*(.9+.2*n3.b); vec3 mud=mix(vec3(.205,.150,.105),vec3(.33,.25,.17),n2.r)*(.75+.5*n3.g); vec3 silt=mix(vec3(.105,.125,.125),vec3(.225,.205,.175),n2.g)*(.75+.5*n3.g); vec3 weed=mix(vec3(.13,.17,.07),vec3(.22,.21,.08),n3.r); vec3 rust=vec3(.20,.055,.045);
-      vec3 grass=mix(vec3(.17,.215,.06),vec3(.37,.34,.12),n1.g*.6+n2.r*.5)*(.8+.4*n3.g); vec3 dirt=mix(vec3(.27,.20,.13),vec3(.36,.28,.19),n3.r); vec3 rock=mix(vec3(.25,.225,.215),vec3(.46,.42,.39),n3.g*.6+n2.b*.5); float strat=nz(vec2(p.y*.09+n2.r*.12,.3)).g; rock*=.72+.56*strat;
+      vec3 grass=mix(vec3(.17,.215,.06),vec3(.37,.34,.12),n1.g*.6+n2.r*.5)*(.8+.4*n3.g); vec3 dirt=mix(vec3(.27,.20,.13),vec3(.36,.28,.19),n3.r); vec3 rock=mix(vec3(.25,.225,.215),vec3(.46,.42,.39),n3.g*.6+n2.b*.5); float strat=clamp(.5+.22*sin(p.y*1.7+n2.r*5.)+.16*sin(p.y*4.3+n2.g*4.)+(n3.b-.5)*.3,0.,1.); gVar=n2.b; rock*=.72+.56*strat;
       vec3 c=mix(silt,mud,smoothstep(-10.5,-6.,hh)); c=mix(c,sand*.92,smoothstep(-3.4,-.6,hh)); float wd=smoothstep(.52,.68,n1.r*.55+n2.r*.5)*(1.-smoothstep(-2.6,-1.2,hh)); c=mix(c,weed,wd*.8); c=mix(c,rust*1.2,smoothstep(.70,.86,n2.a*.62+n3.g*.22+n1.g*.24)*(1.-smoothstep(-4.,-2.,hh))*.42);
       // low shelves of rock that the sand has not covered: cracked, dark, with weed along the edges
       float lg=n1.a*.46+n2.g*.40+n3.r*.16, sea_=1.-smoothstep(-2.4,-1.2,hh); ledge=smoothstep(.585,.625,lg)*sea_; float lip=smoothstep(.555,.59,lg)*(1.-smoothstep(.62,.68,lg))*sea_; vec3 shelf=mix(vec3(.115,.112,.105),vec3(.33,.30,.26),n3.g*.55+n4.b*.5)*(1.-.55*smoothstep(.90,.985,n3.a)); shelf=mix(shelf,vec3(.115,.125,.035)*(.6+.9*n4.g),smoothstep(.50,.62,n3.r*.6+n2.b*.4)*.75); c=mix(c,shelf,ledge); c=mix(c,vec3(.085,.075,.030)*(.6+.9*n4.b),lip*smoothstep(.35,.6,n3.b)*.85);
       // broken shell and grit, seen only near to
-      float sh_=smoothstep(.70,.78,n4.g*.55+n4.a*.35+n3.b*.12)*(1.-ledge)*cl*(1.-smoothstep(1.5,3.,h)); c=mix(c,vec3(.66,.60,.50),sh_*.55); c*=mix(1.,.72+.56*n4.b,cl);
+      float sh_=smoothstep(.70,.78,n4.g*.55+n4.a*.35+n3.b*.12)*(1.-ledge)*cl*(1.-smoothstep(1.5,3.,h)); c=mix(c,vec3(.58,.52,.43),sh_*.38); c*=mix(1.,.72+.56*n4.b,cl);
       gGrass=smoothstep(2.4,3.7,hh)*(1.-smoothstep(.75,1.05,sl))*(1.-smoothstep(25.,30.,hh)*.75); float path=smoothstep(.60,.72,n1.b*.3+n2.g*.75); c=mix(c,mix(grass,dirt,path*.75),gGrass);
       float rk=smoothstep(.62,.98,sl+(n3.g-.5)*.35); c=mix(c,rock,max(rk,smoothstep(26.,31.,hh)*.55)); float lime=smoothstep(.0,.6,.6-abs(h-12.4-(n2.r-.5)*.7)); c=mix(c,vec3(.72,.70,.64),lime*rk*.6);
       float tl=smoothstep(.22,.0,abs(h-uWetLine+.2+(n2.g-.5)*.5)); c=mix(c,vec3(.15,.12,.07),tl*.35*step(uWetLine,20.)*smoothstep(-20.,-1.,h));
@@ -37,7 +37,7 @@ function groundMat() {
       diffuseColor.rgb=c; }`,
     rough: 'roughnessFactor=mix(.97,.42,gWet); roughnessFactor=mix(roughnessFactor,.12,gPud);',
     norm: 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);',
-    end: `{ vec3 v=normalize(vWP-cameraPosition); vec3 r=reflect(v,gN); r.y=abs(r.y); float fr=pow(1.-max(dot(-v,gN),0.),4.); gl_FragColor.rgb+=skyCol(normalize(r))*(gWet*(.012+.15*fr)*(.6+.8*nz(vWP.xz*.09).g)+gPud*(.09+.62*fr))*step(uSea,vWP.y); }`,
+    end: `{ vec3 v=normalize(vWP-cameraPosition); vec3 r=reflect(v,gN); r.y=abs(r.y); float fr=pow(1.-max(dot(-v,gN),0.),4.); gl_FragColor.rgb+=skyCol(normalize(r))*(gWet*(.012+.15*fr)*(.6+.8*gVar)+gPud*(.09+.62*fr))*step(uSea,vWP.y); }`,
   });
 }
 

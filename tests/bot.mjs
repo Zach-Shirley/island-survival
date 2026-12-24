@@ -23,6 +23,7 @@ export const STYLES = {
   careful: { slack: 1.6, eatAt: 55, drinkAt: 50, homeAt: 18.6, dither: .3, fight: 1, camp: 'mid', torch: 1, extras: ['coat', 'jar', 'salve', 'harpoon'], pen: 'free' },
   average: { slack: 1.2, eatAt: 42, drinkAt: 40, homeAt: 19.4, dither: .42, fight: 1, camp: 'mid', extras: ['jar'], pen: 'either' },
   careless: { slack: .7, eatAt: 22, drinkAt: 22, homeAt: 21.5, dither: .5, fight: 1, camp: 'low', extras: [], late: .35, pen: 'drain' },
+  listener: { slack: .7, eatAt: 22, drinkAt: 22, homeAt: 21.5, dither: .5, fight: 1, camp: 'low', extras: [], late: .35, pen: 'drain', heeds: 1 }, // just as careless, but does what the game's warnings about storms, cold and the turning tide say
   reckless: { slack: .35, eatAt: 10, drinkAt: 12, homeAt: 23.5, dither: .4, fight: 1, camp: 'low', extras: [], late: .8, pen: 'drain' },
   expert: { slack: 1.05, eatAt: 45, drinkAt: 42, homeAt: 20.2, dither: .06, fight: 1, camp: 'mid', torch: 1, extras: ['jar'], pen: 'either' },
   straight: { slack: 1.2, eatAt: 42, drinkAt: 40, homeAt: 19.4, dither: .42, fight: 1, camp: 'mid', extras: ['jar'] }, // average, but never goes near the Held Harbour
@@ -57,7 +58,7 @@ export class Bot {
   }
   doCraft() { const g = this.g; for (let q = 0; q < 6; q++) { let did = 0; const ws = this.wants(); for (const w of ws) { if (w.cost.cord && !g.has('cord', w.cost.cord) && g.has('fibre', 3)) { while (!g.has('cord', w.cost.cord) && g.craft('cord')) did = 1; } if (w.k === 'craft' && !g.craftCheck(w.id)) { g.craft(w.id); this.mark(w.id); did = 1; } } if (!did) break; } }
   think() {
-    const g = this.g, s = g.s, p = s.p, o = this.o, sea = g.sea, clk = g.clock, day = g.day; this.doCraft();
+    const g = this.g, s = g.s, p = s.p, o = this.o, sea = g.sea, clk = g.clock, day = g.day; if (o.heeds) { const told = s.flags.dusk === day || g.coldLv > 0; if (told && !this.told && !this.act) this.job = null; this.told = told; if (told && g.campLow()) o.camp = 'mid'; o.homeAt = told ? s.flags.dusk === day && !(g.coldLv > 0) ? 16.4 : 0 : 21.5; o.slack = g.rising ? 1.2 : .7; } this.doCraft();
     if (s.phase !== 'play') return; const home = this.homeSpot(), fire = s.structs.find(q => q.kind === 'fire' && hyp(q.x - home[0], q.z - home[1]) < 14), bed = s.structs.find(q => (q.kind === 'leanto' || q.kind === 'hut') && hyp(q.x - home[0], q.z - home[1]) < 14);
     // eat and drink from the pack
     if (p.health < 50 && g.has('salve')) g.eat('salve');
@@ -91,7 +92,7 @@ export class Bot {
     { const rack = s.structs.find(q => q.kind === 'rack' && q.done > 0); if (rack && atHome && !(this.skipN.rack2 > s.t)) { this.skipN.rack2 = s.t + 1; if (this.go(rack.x + 1.4, rack.z, 2, () => this.useNow('struct', rack))) return; } }
     if (eve && !o.nosleep) { if (bed && atHome && !g.sleep) { if (hyp(bed.x - p.x, bed.z - p.z) > 4) { this.go(bed.x + 1.8, bed.z, 2); return; } if (clk > 19.5 || clk < 5) { if (g.startRest('dawn')) { this.mark('sleep'); return; } } this.idle(4, 'night'); return; } if (night) { this.idle(3, 'night'); return; } }
     // progress: nearest useful thing
-    const sh = this.shortages(), full = g.load > g.cap - 2.5; if (full) { for (const j of ['timber', 'stone', 'wood', 'clay', 'shell', 'raw', 'kelp', 'coconut', 'fibre', 'berry', 'cooked']) { const n = g.count(j) - (sh[j] ? 12 : 3); if (n > 0) g.drop(j, n); } }
+    const sh = this.shortages(); if (o.heeds && this.told) { if (!bed) { sh.wood = { n: 7, pr: .4 }; sh.fibre = { n: 4, pr: .4 }; } if (!fire) { sh.wood = { n: 8, pr: .4 }; sh.stone = { n: 3, pr: .4 }; } else if (fire.fuel < 7) sh.wood ||= { n: 4, pr: .5 }; } const full = g.load > g.cap - 2.5; if (full) { for (const j of ['timber', 'stone', 'wood', 'clay', 'shell', 'raw', 'kelp', 'coconut', 'fibre', 'berry', 'cooked']) { const n = g.count(j) - (sh[j] ? 12 : 3); if (n > 0) g.drop(j, n); } }
     for (const k in sh) if (!ITEMS[k].key && g.count(k) > 24) delete sh[k];
     if (g.count('cooked') + g.count('raw') < 4) { sh.raw = sh.raw || { n: 4, pr: 3 }; sh.berry = { n: 4, pr: 4 }; }
     let best = null, bs = 1e9; const t = s.t;
