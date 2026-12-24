@@ -1,5 +1,5 @@
 // The same named places photographed every time, for comparing before and after. node tests/views.mjs out [names|all]; env ROOT (another copy of the game), VW, VH, Q, UI=1
-import { chromium } from 'playwright'; import { spawn } from 'node:child_process'; import fs from 'node:fs';
+import { chromium } from './quiet.mjs'; import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const [, , out = 'v', only = 'all'] = process.argv, port = 5290 + Math.floor(Math.random() * 90);
 // from x, z, looking at x, z, pitch, time in hours, extra
 const day = (d, h = 13) => (d - 1) * 24 + h;

@@ -4,7 +4,7 @@
 import http from 'node:http'; const PORT = 5377, arg = process.argv[2];
 if (arg !== 'serve') { const r = http.request({ port: PORT, method: 'POST' }, q => { let s = ''; q.on('data', d => s += d); q.on('end', () => console.log(s)); }); r.end(arg); }
 else {
-  const { chromium } = await import('playwright'), { spawn } = await import('node:child_process'); const srv = spawn(process.execPath, ['tools/serve.mjs', 5378], { stdio: 'ignore' });
+  const { chromium } = await import('./quiet.mjs'), { spawn } = await import('node:child_process'); const srv = spawn(process.execPath, ['tools/serve.mjs', 5378], { stdio: 'ignore' });
   const b = await chromium.launch({ executablePath: process.env.LOCALAPPDATA + '/ms-playwright/chromium-1255/chrome-win64/chrome.exe', args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }), pg = await b.newPage({ viewport: { width: 1100, height: 640 } });
   await pg.addInitScript(() => { const raf = window.requestAnimationFrame.bind(window), q = []; window.__fz = false; window.requestAnimationFrame = f => window.__fz ? q.push(f) : raf(f); window.__freeze = v => { window.__fz = v; if (!v) q.splice(0).forEach(raf); }; });
   await pg.goto('http://localhost:5378/?q=medium&mute'); await pg.waitForFunction(() => window.__ti);

@@ -3,7 +3,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { clamp, lerp, rng, smooth } from '../sim/util.js';
 import { heightAt, PEN, WINCH, penAt, netY } from '../sim/terrain.js';
 import { U, mat } from './env.js';
-import { Geo, tube, farShape, SHAPES } from './build.js'; import { plain } from './cull.js'; import { whaleGeo } from './beasts.js'; import { harbourGeo } from './places.js'; import { K } from './surface.js';
+import { Geo, tube, farShape, cut, SHAPES } from './build.js'; import { plain } from './cull.js'; import { whaleGeo } from './beasts.js'; import { harbourGeo } from './places.js'; import { K } from './surface.js';
 import { makePenWater } from './ground.js';
 
 const box = (x, y, z) => new THREE.BoxGeometry(x, y, z), cyl = (a, b, h, s = 8, k = 1) => new THREE.CylinderGeometry(a, b, h, s, k), T = PEN.top;
@@ -26,7 +26,7 @@ function fallGeo() { const n = 26, w = 7, P = [], A = [], I = []; for (let i = 0
 export class Pen {
   constructor(V) {
     this.V = V; const S = V.scene, add = (g, m, sh = 1) => { const e = new THREE.Mesh(g, m); e.castShadow = e.receiveShadow = !!sh; S.add(e); return e; };
-    add(wallGeo(), V.solid); { const h = plain(add(harbourGeo(PEN, penAt, heightAt), V.solid2), farShape(() => harbourGeo(PEN, penAt, heightAt), 2), 62); h.at = [PEN.x, PEN.z]; this.far = [h]; } this.gate = add(gateGeo(), V.solid); this.gate.position.set(PEN.x - 27, T - 1.95, PEN.z);
+    add(wallGeo(), V.solid); { const make = () => harbourGeo(PEN, penAt, heightAt), N = 6, part = (x, z) => ((Math.atan2(z - PEN.z, x - PEN.x) / 6.28319 + 1) * N | 0) % N, near = cut(make(), N, part), away = cut(farShape(make, 2), N, part); this.far = near.map((g, i) => { const a = (i + .5) / N * 6.28319, h = plain(add(g, V.solid2), away[i], 17); h.at = [PEN.x + Math.cos(a) * 21, PEN.z + Math.sin(a) * 21]; return h; }); } this.gate = add(gateGeo(), V.solid); this.gate.position.set(PEN.x - 27, T - 1.95, PEN.z);
     this.drum = add(new Geo(143, K.metal).add(cyl(.3, .3, 1, 12), { rot: [1.5708, 0, 0], col: '#5e3022', var: .3 }).add(cyl(.33, .33, .5, 12), { rot: [1.5708, 0, 0], col: '#3a2a22', jit: .04, var: .5 }).done(), V.solid); this.drum.position.set(WINCH[0] - .9, T + .95, WINCH[1]);
     this.crank = add(SHAPES.crank(), V.solid); this.crank.position.set(WINCH[0] - .9, T + .95, WINCH[1] + .75);
     this.net = add(netGeo(), mat({ color: '#7d6d4a', side: THREE.DoubleSide, transparent: true, depthWrite: false }, { key: 'net', color: '{ vec2 q=(vec2(vWP.x+vWP.z,vWP.x-vWP.z)+nz(vWP.xz*.035).rg*2.2)*1.7, w=fwidth(q); vec2 l=abs(fract(q)-.5); vec2 k=1.-smoothstep(vec2(.022),vec2(.022)+w*1.2,.5-l); float far=clamp(max(w.x,w.y)*1.3,0.,1.); diffuseColor.a=mix(max(k.x,k.y),.13,far); diffuseColor.rgb*=.75+.5*nz(vWP.xz*.2).g; }' }), 0); this.net.position.set(PEN.x, 0, PEN.z); this.net.renderOrder = 6;

@@ -1,5 +1,5 @@
 // Frame cost in the heaviest views: draws each view over and over, waiting for the graphics chip each time. node tests/perf.mjs [parts] [name]; env Q, VW, VH, GPU=fast
-import { chromium } from 'playwright'; import { spawn } from 'node:child_process'; import fs from 'node:fs';
+import { chromium } from './quiet.mjs'; import { spawn } from 'node:child_process'; import fs from 'node:fs';
 const root = process.env.ROOT || '.', port = 5490 + Math.floor(Math.random() * 90), srv = spawn(process.execPath, ['tools/serve.mjs', port], { stdio: 'ignore', cwd: root }), parts = process.argv[2] === 'parts', name = process.argv[3], W = +(process.env.VW || 1280), H = +(process.env.VH || 720);
 const b = await chromium.launch({ executablePath: process.env.LOCALAPPDATA + '/ms-playwright/chromium-1255/chrome-win64/chrome.exe', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', ...(process.env.GPU === 'fast' ? ['--force_high_performance_gpu'] : [])] });
 export const VIEWS = { camp: [-2, 46, 2.6, -.12, 34], shore: [30, 104, .4, -.05, 32], wood: [-60, 10, 1.2, 0, 35], coral: [-190, 60, 1.0, -.1, 85], village: [-60, 190, 2.8, -.05, 109], harbour: [-109, -232, .5, -.25, 84.6], dusk: [18, 100, 2.9, 0, 42], noon: [-2, 60, 3, -.05, 36], night: [6, 52, .3, -.15, 46, 'fire'], voyage: [18, 52, 0, 0, 240.3, 'sail'] };

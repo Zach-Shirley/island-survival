@@ -99,10 +99,11 @@ The browser check expects Playwright's Chromium on Windows.
 | Expert | 23% | 13% | 282 s, now 69 s |
 | Careless | 34% | 14% | 678 s, now 111 s |
 
-- In One life: careful 12 of 12 finished, average 10 of 12, average with bells 11 of 12, careless 6 of 12.
+- In One life, first 12 islands: careful 12 of 12 finished, average with bells 11 of 12 in the version before this one. Over 60 islands: average 48 of 60, careless 15 of 60.
+- A second careless player does exactly the same, except that it acts on the game's storm, cold and tide warnings: 43 of 60 finished. That run showed the old storm warning came late and never said the surge would flood the camp. It now comes about two real minutes earlier and says so. No damage or temperature number was changed.
 - Every death was traced to its cause. Three were unfair and are fixed: a lean-to did not always cover the person asleep in it, so a storm night could kill in bed; crabs could gather unseen at the feet of someone sitting just out of reach; and nearly every crab was a big one by the later big tides. Cold now wakes you while you can still act. Part of the improvement also comes from fixing a scripted player that stood in the rain all night. The deaths left come from ignoring the cold, staying near Old Claw, or waiting for the boat with no fire.
 - Whole games with every extra were played in a real browser, one freeing the whale and one emptying the harbour, by a scripted player under the normal rules: all four bells, the whalebone brace, the lens and the lit lighthouse, then the voyage in real time and the full ending. The harbour part was also played at normal speed, from the walk out to the swim home.
-- A swimmer was floated over 1,104 spots around the harbour, with the gate shut, freed and open, and walked home after the tide fell. This found one real trap behind the gate, now closed.
+- A swimmer was floated over 3,312 spots around the harbour, with the gate shut, freed and open, and walked home after the tide fell. This found one real trap behind the gate, now closed.
 - A save from the version before the Held Harbour loads, keeps its own tide calendar, and was played to the end both ways.
 - Ringing bells is a trade, not an upgrade: those players did not finish sooner.
 - Every bell, whale rib and the lens can be reached from the boat hill and back within one low tide.
@@ -110,17 +111,17 @@ The browser check expects Playwright's Chromium on Windows.
 - A real browser with real keys, clicks and touches: gathering, crafting, building, cooking, menus, pause, mute, picture quality, reload and saves, death, a lost graphics context, sitting out a tide, picking through wrack, climbing the rope, ringing a bell, lighting the beacon, sailing, the ending, and phone sizes 375x812 and 812x375.
 - A second AI tester played days 4 and 5 cold. It found a screen that stayed dark after getting up early from a rest, sheets of false foam on flat ground, and silent warnings for cold and for fires in a storm. All are fixed. It read about the bells but never rang one, and it did not reach the voyage.
 - An AI tester played the first day cold. Its report led to the glints on things you can pick up, labels on the tide chart and a clearer mussel goal, among other fixes.
-- Frame rate in real play at the Auto picture setting, on integrated Intel graphics while the computer was busy: 42 to 53 frames a second on average in a 1920x1080 window, drawn at about three quarters of full size, and 49 to 61 at 1280x720, drawn at full size. About one frame in twenty was slower, near 20 to 40 a second. The version before drew the same views at 16 to 22 a second at 1080p. An RTX 2060 can draw them at 130 or more at full 1080p. Pictures before and after were compared side by side in ten views.
+- Frame rate in real play at the Auto picture setting, on integrated Intel graphics while the computer was busy: 40 to 53 frames a second on average in a 1280x720 window and 40 to 48 at 1920x1080, drawn at about 1200x680 in both. The slowest frame in twenty was usually 24 to 38 a second. The version before, measured in turn on the same computer, was level on average and slower in its worst moments. The first few seconds in a new place can still be slower.
 
 **Not tested:** a real phone, Safari or Firefox, the sound by ear, and how hard or how long it feels to a person. Scripted players are faster and more patient than people, so the one-to-two-hour figure is an estimate.
 
 ## Known limits
 
-- It is a small island drawn with simple shapes. The animals are crabs, fish, gulls and two whales.
+- It is a small island. The animals are crabs, small shore creatures, fish, gulls and two whales. All of it is modelled in code, so trees, palms and sea stacks are still plainer than the wrecks, houses and coral.
 - Starting takes a few seconds while the graphics are prepared, longer on a busy or older computer.
 - One save at a time, kept in one browser. Clearing browser data deletes it.
 - On integrated graphics the Auto setting draws a large window a little softer to keep it smooth. Low, Medium and High can be chosen by hand.
-- One life is hard. Half of the careless scripted players died, most of them on cold nights around the first storms.
+- One life is hard. Three in four careless scripted players died, most of them around the first storm on night 4. Of those who listened to the warnings, about one in four did.
 
 ## The story
 

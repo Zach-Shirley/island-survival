@@ -3,7 +3,7 @@ import { mat } from './env.js';
 // Kind of material, carried by each vertex (tp.w). tp.xyz is a place on the piece itself, longest way first, so grain runs along a plank however it lies.
 export const K = { plain: 0, wood: 1, stone: 2, metal: 3, bone: 4, coral: 5, cloth: 6, rope: 7, skin: 8, brain: 9, live: 10 };
 const COLOR = `{
-  vec3 c=diffuseColor.rgb, q=vTp.xyz; float k=floor(vTp.w+.5), ds=distance(vWP,cameraPosition), nr=1.-smoothstep(7.,30.,ds), hg=vWP.y-hAt(vWP.xz); sH=0.; sG=smoothstep(-.1,.4,hg);
+  vec3 c=diffuseColor.rgb, q=vTp.xyz; float k=KIND, ds=distance(vWP,cameraPosition), nr=1.-smoothstep(7.,30.,ds), hg=vWP.y-hAt(vWP.xz); sH=0.; sG=smoothstep(-.1,.4,hg);
   vec4 a=nz(q.xy*.23+q.z*.19), b=nz(q.xz*.87+q.y*.71); float ac=q.y+q.z*.8; /* two more looks at the noise, placed to suit the material */
   vec2 u1=k==1.?vec2(q.x*.05,ac*1.5):k==4.?vec2(q.x*.09,(q.y+q.z)*1.2):k==6.?q.xy*2.1:k==9.?q.xy*.30+q.z*.21:q.xy*.13+q.z*.23, u2=k==9.?q.xz*.55:vec2(q.x*.08+.31,ac*.55); vec4 g1=nz(u1), g2=nz(u2);
   if(k==1.){ float gr=mix(.5,g1.b,.35+.65*nr), cr=smoothstep(.41,.30,g2.g)*(.4+.6*nr); c*=.74+.86*gr; float gy=dot(c,vec3(.34,.42,.24)); c=mix(c,vec3(1.16,1.08,.98)*gy*1.25,smoothstep(.42,.72,g2.r)*.5); c*=1.-.6*cr; sH=gr*.8-cr*1.2; }
@@ -26,8 +26,9 @@ const COLOR = `{
 const NORM = `if(!gl_FrontFacing) normal=-normal; { float n_=1.-smoothstep(6.,34.,length(vViewPosition)); if(n_>.01){ vec3 X=dFdx(-vViewPosition), Y=dFdy(-vViewPosition), r1=cross(Y,normal), r2=cross(normal,X); float dt=dot(X,r1); n_*=smoothstep(.08,.45,abs(dot(normal,normalize(vViewPosition)))); vec2 hd=clamp(vec2(dFdx(sH),dFdy(sH)),-.6,.6)*.018*n_*n_; normal=normalize(abs(dt)*normal-sign(dt)*(hd.x*r1+hd.y*r2)); } sN=normal; }`;
 // Wet things shine: a little sky at the edges and the sun where it catches.
 const END = `gl_FragColor.rgb+=diffuseColor.rgb*(uHor*.16+.02)*uDay;if(wt_>.02&&uUnder<.5){ vec3 v=normalize(vWP-cameraPosition), N=normalize((vec4(sN,0.)*viewMatrix).xyz), r=reflect(v,N); r.y=abs(r.y); float fr=pow(1.-max(dot(-v,N),0.),4.); gl_FragColor.rgb+=(mix(uHor,uZen,min(1.,r.y*2.))*(.035+.30*fr)+uSunCol*pow(max(dot(r,uSunDir),0.),18.)*max(dot(N,uSunDir),0.)*.20*uDay)*wt_*sG; }`;
+// only: a batch made of a single material says so, and its shader leaves all the others out.
 export function surface(params = {}, hooks = {}) {
-  return mat({ vertexColors: true, ...params }, { key: 'surf' + (params.side || 0) + (hooks.clean ? 'c' : ''), vdecl: 'attribute vec4 tp; varying vec4 vTp; varying float vUp;' + (hooks.vdecl || ''), decl: `const bool SEA=${!hooks.clean};` + 'varying vec4 vTp; varying float vUp; float sH=0., wt_=0., sG=1.; vec3 sN;',
+  return mat({ vertexColors: true, ...params }, { key: 'surf' + (params.side || 0) + (hooks.clean ? 'c' : '') + (hooks.only || ''), vdecl: 'attribute vec4 tp; varying vec4 vTp; varying float vUp;' + (hooks.vdecl || ''), decl: `const bool SEA=${!hooks.clean};\n#define KIND ${hooks.only ? hooks.only.toFixed(1) : 'floor(vTp.w+.5)'}\n` + 'varying vec4 vTp; varying float vUp; float sH=0., wt_=0., sG=1.; vec3 sN;',
     vert: (hooks.vert || '') + `vTp=tp; vUp=normal.y;
 #ifdef USE_INSTANCING
  vTp.xyz+=instanceMatrix[3].zxy*.37;

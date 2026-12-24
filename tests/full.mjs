@@ -1,6 +1,6 @@
 // One whole game in the real page with every extra: four bells, the brace, the lens, the great light, then the voyage and the ending.
 // The scripted player drives the island days quickly; the voyage is steered in real time through the page's own keys. node tests/full.mjs [seed] [url]
-import { chromium } from 'playwright'; import { spawn } from 'node:child_process'; const seed = process.argv[2] || 2, live = process.argv[3], port = 5390 + Math.floor(Math.random() * 90), srv = live ? null : spawn(process.execPath, ['tools/serve.mjs', port], { stdio: 'ignore' }), url = live || `http://localhost:${port}/`;
+import { chromium } from './quiet.mjs'; import { spawn } from 'node:child_process'; const seed = process.argv[2] || 2, live = process.argv[3], port = 5390 + Math.floor(Math.random() * 90), srv = live ? null : spawn(process.execPath, ['tools/serve.mjs', port], { stdio: 'ignore' }), url = live || `http://localhost:${port}/`;
 const b = await chromium.launch({ executablePath: process.env.LOCALAPPDATA + '/ms-playwright/chromium-1255/chrome-win64/chrome.exe', headless: true, args: ['--mute-audio', '--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] }); let bad = 0; const errs = [], t0 = Date.now();
 try {
   const pg = await b.newPage({ viewport: { width: 1280, height: 720 } }); pg.on('pageerror', e => errs.push(e.stack.slice(0, 300))); await pg.goto(`${url}?seed=${seed}&q=${process.env.Q || 'medium'}&mute`); await pg.waitForFunction(() => window.__ti);

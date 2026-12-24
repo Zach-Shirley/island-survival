@@ -19,7 +19,7 @@ function groundMat() {
   return mat({ std: 1, color: '#fff' }, {
     key: 'ground', decl: 'float gVar, gWet, gGrass, gPud, ledge; vec3 gN;',
     color: `
-    { vec3 p=vWP; float h=p.y; vec4 n1=nz(p.xz*.013), n2=nz(p.xz*.061), n3=nz(p.xz*.31); float cd=distance(p,cameraPosition), cl=1.-smoothstep(3.,14.,cd); vec4 n4=nz(p.xz*1.7+n3.rg*.05); vec3 wn=(vec4(vNormal,0.)*viewMatrix).xyz; float dx=-2.8*wn.x/max(.15,wn.y), dz=-2.8*wn.z/max(.15,wn.y); /* the slope, as the mesh carries it */ float sl=length(vec2(dx,dz))/2.8;
+    { vec3 p=vWP; float h=p.y; vec4 n1=nz(p.xz*.013), n2=nz(p.xz*.061), n3=nz(p.xz*.31); float cd=distance(p,cameraPosition), cl=1.-smoothstep(3.,14.,cd); vec4 n4=vec4(.5); if(cl>0.) n4=textureLod(uN,p.xz*1.7+n3.rg*.05,max(0.,log2(cd*1.3))); /* fine grit is only looked up near to */ vec3 wn=(vec4(vNormal,0.)*viewMatrix).xyz; float dx=-2.8*wn.x/max(.15,wn.y), dz=-2.8*wn.z/max(.15,wn.y); /* the slope, as the mesh carries it */ float sl=length(vec2(dx,dz))/2.8;
       float hh=h+(n2.r-.5)*1.6+(n1.r-.5)*1.4;
       vec3 sand=mix(vec3(.70,.55,.36),vec3(.80,.66,.46),n2.g)*(.9+.2*n3.b); vec3 mud=mix(vec3(.205,.150,.105),vec3(.33,.25,.17),n2.r)*(.75+.5*n3.g); vec3 silt=mix(vec3(.105,.125,.125),vec3(.225,.205,.175),n2.g)*(.75+.5*n3.g); vec3 weed=mix(vec3(.13,.17,.07),vec3(.22,.21,.08),n3.r); vec3 rust=vec3(.20,.055,.045);
       vec3 grass=mix(vec3(.17,.215,.06),vec3(.37,.34,.12),n1.g*.6+n2.r*.5)*(.8+.4*n3.g); vec3 dirt=mix(vec3(.27,.20,.13),vec3(.36,.28,.19),n3.r); vec3 rock=mix(vec3(.25,.225,.215),vec3(.46,.42,.39),n3.g*.6+n2.b*.5); float strat=clamp(.5+.22*sin(p.y*1.7+n2.r*5.)+.16*sin(p.y*4.3+n2.g*4.)+(n3.b-.5)*.3,0.,1.); gVar=n2.b; rock*=.72+.56*strat;
@@ -33,7 +33,7 @@ function groundMat() {
       float tl=smoothstep(.22,.0,abs(h-uWetLine+.2+(n2.g-.5)*.5)); c=mix(c,vec3(.15,.12,.07),tl*.35*step(uWetLine,20.)*smoothstep(-20.,-1.,h));
       gWet=smoothstep(uWetLine+.05,uWetLine-.35,h+(n3.g-.5)*.3)*(1.-gGrass*.5)*(1.-rk*.35); float low_=1.-smoothstep(-2.6,-1.2,h); gWet=max(gWet,low_*.55); gPud=max(gWet*.9,low_)*smoothstep(.455,.415,n1.g*.42+n2.r*.45+n3.g*.14)*(1.-smoothstep(.06,.2,sl)); c*=mix(1.,.56,gWet); c=mix(c,c*.6,gPud);
       vec2 rp=p.xz+vec2(n1.r,n1.g)*26.; gPud*=1.-ledge*.85; float rr=(1.-gGrass)*(1.-rk)*(1.-gPud)*(1.-ledge)*(1.-smoothstep(28.,70.,cd)); float ph=dot(rp,vec2(.35,.94))*4.6+n2.r*7.; float rip=cos(ph)*.24*rr*(1.-smoothstep(4.,7.,h));
-      float dn=1.-smoothstep(10.,55.,cd); vec2 fe=vec2(.012,0.); vec2 bmp=(vec2(nz(p.xz*.31+fe.xy).g-n3.g,nz(p.xz*.31+fe.yx).g-n3.g)*5.)*(1.-gPud)*dn*mix(.5,1.5,max(rk,ledge)); bmp+=(n4.rb-.5)*cl*(1.-gPud)*.75; gN=normalize(vec3(-dx/2.8*1.-rip*.35-bmp.x,1.,-dz/2.8-rip*.94-bmp.y)); if(gPud>.4) gN=normalize(mix(gN,vec3((nz(p.xz*.2+uT*.02).gb-.5)*.03*(1.+uWind*3.),1.).xzy,.92));
+      float dn=1.-smoothstep(10.,55.,cd); vec2 bmp=(n3.rb-.5)*.62*(1.-gPud)*dn*mix(.5,1.5,max(rk,ledge)); bmp+=(n4.rb-.5)*cl*(1.-gPud)*.75; gN=normalize(vec3(-dx/2.8*1.-rip*.35-bmp.x,1.,-dz/2.8-rip*.94-bmp.y)); if(gPud>.4) gN=normalize(mix(gN,vec3((nz(p.xz*.2+uT*.02).gb-.5)*.03*(1.+uWind*3.),1.).xzy,.92));
       diffuseColor.rgb=c; }`,
     rough: 'roughnessFactor=mix(.97,.42,gWet); roughnessFactor=mix(roughnessFactor,.12,gPud);',
     norm: 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);',
