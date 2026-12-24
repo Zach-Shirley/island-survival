@@ -30,9 +30,9 @@ Until then, each low tide goes out farther than the last: first kelp flats, then
 | | |
 |---|---|
 | ![Wrecks on the drained seabed](docs/graveyard.jpg) | ![Coral garden at low tide](docs/coral.jpg) |
-| ![A lighthouse lying on its side](docs/light.jpg) | ![A glowing whale leads the boat out](docs/voyage.jpg) |
-| ![A young whale under the net of the Held Harbour](docs/harbour.jpg) | ![The freed young whale beside the boat](docs/smallwhale.jpg) |
-| ![The hill at dusk](docs/dusk.jpg) | ![Kelp flats going under](docs/sea.jpg) |
+| ![Inside the lighthouse that lies on its side](docs/light.jpg) | ![The glowing whale at sea on the big tide night](docs/voyage.jpg) |
+| ![A young whale under the net of the Held Harbour](docs/harbour.jpg) | ![The drowned village and its well](docs/village.jpg) |
+| ![The sea coming back at sunset](docs/dusk.jpg) | ![The front of the returning tide](docs/sea.jpg) |
 
 ## How to play
 
@@ -111,14 +111,17 @@ The browser check expects Playwright's Chromium on Windows.
 - A real browser with real keys, clicks and touches: gathering, crafting, building, cooking, menus, pause, mute, picture quality, reload and saves, death, a lost graphics context, sitting out a tide, picking through wrack, climbing the rope, ringing a bell, lighting the beacon, sailing, the ending, and phone sizes 375x812 and 812x375.
 - A second AI tester played days 4 and 5 cold. It found a screen that stayed dark after getting up early from a rest, sheets of false foam on flat ground, and silent warnings for cold and for fires in a storm. All are fixed. It read about the bells but never rang one, and it did not reach the voyage.
 - An AI tester played the first day cold. Its report led to the glints on things you can pick up, labels on the tide chart and a clearer mussel goal, among other fixes.
-- Frame rate in real play at the Auto picture setting, on integrated Intel graphics while the computer was busy: 40 to 53 frames a second on average in a 1280x720 window and 40 to 48 at 1920x1080, drawn at about 1200x680 in both. The slowest frame in twenty was usually 24 to 38 a second. The version before, measured in turn on the same computer, was level on average and slower in its worst moments. The first few seconds in a new place can still be slower.
+- Frame rate in real play at the Auto picture setting, on integrated Intel graphics while the computer was busy (23 December): 40 to 53 frames a second on average in a 1280x720 window and 40 to 48 at 1920x1080, drawn at about 1200x680 in both. The slowest frame in twenty was usually 24 to 38 a second. The version before, measured in turn, was level on average and slower in its worst moments. At the fixed High setting the richer places cost more: about 13% longer a frame on average, and up to half as long again in the coral. A repeat on 24 December was thrown out because the computer was too busy for the numbers to mean anything.
+- No hitch when you first walk into a place. The graphics programs are all built before play, apart from two small ones at the Held Harbour (about 40 ms). `tests/hitch.mjs` counts them, which holds even on a busy computer.
+- Loading is slower than in the version before: about 6.4 seconds until you can play, against 3.7. That is the middle of six loads each, taking turns, with the computer 70 to 85% busy.
+- A save made on the live site with the version before opened on day 6 with everything in place, at 1280x720, 1024x600 and 375x812 (`tests/carry.mjs`).
 
-**Not tested:** a real phone, Safari or Firefox, the sound by ear, and how hard or how long it feels to a person. Scripted players are faster and more patient than people, so the one-to-two-hour figure is an estimate.
+**Not tested:** a real phone, Safari or Firefox, an unloaded computer, the sound by ear, and how hard or how long it feels to a person. Scripted players are faster and more patient than people, so the one-to-two-hour figure is an estimate.
 
 ## Known limits
 
 - It is a small island. The animals are crabs, small shore creatures, fish, gulls and two whales. All of it is modelled in code, so trees, palms and sea stacks are still plainer than the wrecks, houses and coral.
-- Starting takes a few seconds while the graphics are prepared, longer on a busy or older computer.
+- Starting takes several seconds while the island is built and the graphics are prepared, longer on a busy or older computer.
 - One save at a time, kept in one browser. Clearing browser data deletes it.
 - On integrated graphics the Auto setting draws a large window a little softer to keep it smooth. Low, Medium and High can be chosen by hand.
 - One life is hard. Three in four careless scripted players died, most of them around the first storm on night 4. Of those who listened to the warnings, about one in four did.
