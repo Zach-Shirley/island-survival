@@ -75,7 +75,11 @@ export function makeWorld(seed) {
   inside('keel', -.35, 17.5); inside('cloth', .5, 19.5); for (const q of [.95, -1, 1.75]) inside('crate', q, 20.5); inside('hulk', -.1, 21); inside('hulk', -.62, 20); for (const q of [.2, 1.3, -.8]) inside('scrap', q, 15); inside('bronze', 3.5, 21.5); inside('bronze', 2.86, 18.5); for (const q of [0, 2.2, 4.1]) inside('sponge', q, 12.5);
   put('crank', ...rot2(RIBS, 11.6, -.6));
   { const [x, z] = penAt(PEN.ramp[1] + .12, 27.6); put('page', x, z, { page: 11 }).y = heightAt(x, z); }
-  const pk = { nodes, cols: cols.filter(c => c.top > -90), seed }; index(pk); return pk;
+  // standing things nobody gathers. Placed after everything else and clear of it, so saves keep their numbering and nothing gets boxed in
+  const props = [], stand = (kind, spots, rad, top, rot = 0) => { for (const [x, z] of spots) { if (nodes.some(n => !n.gone && hyp(n.x - x, n.z - z) < rad + 1.1) || props.some(q => hyp(q.x - x, q.z - z) < rad + 2) || cols.some(c => c.top > -90 && segDist(c, x, z) < c.r + rad + 1)) continue; const y = heightAt(x, z); props.push({ kind, x, z, y, rot }); col(x, z, x, z, rad, y + top); return; } }, near = (x, z, R) => { const o = [[x, z]]; for (let i = 0; i < 24; i++) o.push([x + Math.cos(i * 2.4) * R * (i + 1) / 24, z + Math.sin(i * 2.4) * R * (i + 1) / 24]); return o; };
+  stand('well', near(208, 27, 5), 1.05, 1.4, .4); stand('cart', near(226, 58, 6), .75, 1, 1.1); [[205, 21.5], [213, 21], [229, 17], [202, 44], [213, 45], [227, 42], [229, 30]].forEach(([x, z], i) => stand('post', near(x, z, 3), .12, 3, i * 1.3));
+  stand('dinghy', near(-113, 219, 7), 1.0, .8, .7); stand('dinghy', near(-150, 196, 7), 1.0, .8, 2.2); stand('dinghy', near(188, 60, 6), 1.0, .8, -.5); stand('dinghy', [[PEN.x + 15, PEN.z - 9], [PEN.x + 12, PEN.z + 14]], 1.0, .8, 1.2);
+  const pk = { nodes, props, cols: cols.filter(c => c.top > -90), seed }; index(pk); return pk;
 }
 // What one night's high water left: finds strung along the contour it reached, most of them on the camp side.
 export function strandLine(w, seed, d, y) {

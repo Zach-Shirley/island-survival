@@ -17,19 +17,23 @@ export function makeGround() {
 }
 function groundMat() {
   return mat({ std: 1, color: '#fff' }, {
-    key: 'ground', decl: 'float gWet, gGrass, gPud; vec3 gN;',
+    key: 'ground', decl: 'float gWet, gGrass, gPud, ledge; vec3 gN;',
     color: `
-    { vec3 p=vWP; float h=p.y; vec4 n1=nz(p.xz*.013), n2=nz(p.xz*.061), n3=nz(p.xz*.31); vec2 e=vec2(1.4,0.); float dx=hAt(p.xz+e.xy)-hAt(p.xz-e.xy), dz=hAt(p.xz+e.yx)-hAt(p.xz-e.yx); float sl=length(vec2(dx,dz))/2.8;
+    { vec3 p=vWP; float h=p.y; vec4 n1=nz(p.xz*.013), n2=nz(p.xz*.061), n3=nz(p.xz*.31); float cd=distance(p,cameraPosition), cl=1.-smoothstep(3.,14.,cd); vec4 n4=nz(p.xz*1.7+n3.rg*.05); vec3 wn=(vec4(vNormal,0.)*viewMatrix).xyz; float dx=-2.8*wn.x/max(.15,wn.y), dz=-2.8*wn.z/max(.15,wn.y); /* the slope, as the mesh carries it */ float sl=length(vec2(dx,dz))/2.8;
       float hh=h+(n2.r-.5)*1.6+(n1.r-.5)*1.4;
       vec3 sand=mix(vec3(.70,.55,.36),vec3(.80,.66,.46),n2.g)*(.9+.2*n3.b); vec3 mud=mix(vec3(.205,.150,.105),vec3(.33,.25,.17),n2.r)*(.75+.5*n3.g); vec3 silt=mix(vec3(.105,.125,.125),vec3(.225,.205,.175),n2.g)*(.75+.5*n3.g); vec3 weed=mix(vec3(.13,.17,.07),vec3(.22,.21,.08),n3.r); vec3 rust=vec3(.20,.055,.045);
       vec3 grass=mix(vec3(.17,.215,.06),vec3(.37,.34,.12),n1.g*.6+n2.r*.5)*(.8+.4*n3.g); vec3 dirt=mix(vec3(.27,.20,.13),vec3(.36,.28,.19),n3.r); vec3 rock=mix(vec3(.25,.225,.215),vec3(.46,.42,.39),n3.g*.6+n2.b*.5); float strat=nz(vec2(p.y*.09+n2.r*.12,.3)).g; rock*=.72+.56*strat;
-      vec3 c=mix(silt,mud,smoothstep(-10.5,-6.,hh)); c=mix(c,sand*.92,smoothstep(-3.4,-.6,hh)); float wd=smoothstep(.52,.68,n1.r*.55+n2.r*.5)*(1.-smoothstep(-2.6,-1.2,hh)); c=mix(c,weed,wd*.8); c=mix(c,rust,smoothstep(.60,.80,n2.a*.62+n3.g*.18+n1.g*.28)*(1.-smoothstep(-4.,-2.,hh))*.6);
+      vec3 c=mix(silt,mud,smoothstep(-10.5,-6.,hh)); c=mix(c,sand*.92,smoothstep(-3.4,-.6,hh)); float wd=smoothstep(.52,.68,n1.r*.55+n2.r*.5)*(1.-smoothstep(-2.6,-1.2,hh)); c=mix(c,weed,wd*.8); c=mix(c,rust*1.2,smoothstep(.70,.86,n2.a*.62+n3.g*.22+n1.g*.24)*(1.-smoothstep(-4.,-2.,hh))*.42);
+      // low shelves of rock that the sand has not covered: cracked, dark, with weed along the edges
+      float lg=n1.a*.46+n2.g*.40+n3.r*.16, sea_=1.-smoothstep(-2.4,-1.2,hh); ledge=smoothstep(.585,.625,lg)*sea_; float lip=smoothstep(.555,.59,lg)*(1.-smoothstep(.62,.68,lg))*sea_; vec3 shelf=mix(vec3(.115,.112,.105),vec3(.33,.30,.26),n3.g*.55+n4.b*.5)*(1.-.55*smoothstep(.90,.985,n3.a)); shelf=mix(shelf,vec3(.115,.125,.035)*(.6+.9*n4.g),smoothstep(.50,.62,n3.r*.6+n2.b*.4)*.75); c=mix(c,shelf,ledge); c=mix(c,vec3(.085,.075,.030)*(.6+.9*n4.b),lip*smoothstep(.35,.6,n3.b)*.85);
+      // broken shell and grit, seen only near to
+      float sh_=smoothstep(.70,.78,n4.g*.55+n4.a*.35+n3.b*.12)*(1.-ledge)*cl*(1.-smoothstep(1.5,3.,h)); c=mix(c,vec3(.66,.60,.50),sh_*.55); c*=mix(1.,.72+.56*n4.b,cl);
       gGrass=smoothstep(2.4,3.7,hh)*(1.-smoothstep(.75,1.05,sl))*(1.-smoothstep(25.,30.,hh)*.75); float path=smoothstep(.60,.72,n1.b*.3+n2.g*.75); c=mix(c,mix(grass,dirt,path*.75),gGrass);
       float rk=smoothstep(.62,.98,sl+(n3.g-.5)*.35); c=mix(c,rock,max(rk,smoothstep(26.,31.,hh)*.55)); float lime=smoothstep(.0,.6,.6-abs(h-12.4-(n2.r-.5)*.7)); c=mix(c,vec3(.72,.70,.64),lime*rk*.6);
       float tl=smoothstep(.22,.0,abs(h-uWetLine+.2+(n2.g-.5)*.5)); c=mix(c,vec3(.15,.12,.07),tl*.35*step(uWetLine,20.)*smoothstep(-20.,-1.,h));
       gWet=smoothstep(uWetLine+.05,uWetLine-.35,h+(n3.g-.5)*.3)*(1.-gGrass*.5)*(1.-rk*.35); float low_=1.-smoothstep(-2.6,-1.2,h); gWet=max(gWet,low_*.55); gPud=max(gWet*.9,low_)*smoothstep(.455,.415,n1.g*.42+n2.r*.45+n3.g*.14)*(1.-smoothstep(.06,.2,sl)); c*=mix(1.,.56,gWet); c=mix(c,c*.6,gPud);
-      vec2 rp=p.xz+vec2(n1.r,n1.g)*26.; float rr=(1.-gGrass)*(1.-rk)*(1.-gPud)*(1.-smoothstep(28.,70.,distance(p,cameraPosition))); float ph=dot(rp,vec2(.35,.94))*4.6+n2.r*7.; float rip=cos(ph)*.24*rr*(1.-smoothstep(4.,7.,h));
-      float dn=1.-smoothstep(10.,55.,distance(p,cameraPosition)); vec2 fe=vec2(.012,0.); vec2 bmp=(vec2(nz(p.xz*.31+fe.xy).g-n3.g,nz(p.xz*.31+fe.yx).g-n3.g)*5.)*(1.-gPud)*dn*mix(.5,1.5,rk); gN=normalize(vec3(-dx/2.8*1.-rip*.35-bmp.x,1.,-dz/2.8-rip*.94-bmp.y)); if(gPud>.4) gN=normalize(mix(gN,vec3((nz(p.xz*.2+uT*.02).gb-.5)*.03*(1.+uWind*3.),1.).xzy,.92));
+      vec2 rp=p.xz+vec2(n1.r,n1.g)*26.; gPud*=1.-ledge*.85; float rr=(1.-gGrass)*(1.-rk)*(1.-gPud)*(1.-ledge)*(1.-smoothstep(28.,70.,cd)); float ph=dot(rp,vec2(.35,.94))*4.6+n2.r*7.; float rip=cos(ph)*.24*rr*(1.-smoothstep(4.,7.,h));
+      float dn=1.-smoothstep(10.,55.,cd); vec2 fe=vec2(.012,0.); vec2 bmp=(vec2(nz(p.xz*.31+fe.xy).g-n3.g,nz(p.xz*.31+fe.yx).g-n3.g)*5.)*(1.-gPud)*dn*mix(.5,1.5,max(rk,ledge)); bmp+=(n4.rb-.5)*cl*(1.-gPud)*.75; gN=normalize(vec3(-dx/2.8*1.-rip*.35-bmp.x,1.,-dz/2.8-rip*.94-bmp.y)); if(gPud>.4) gN=normalize(mix(gN,vec3((nz(p.xz*.2+uT*.02).gb-.5)*.03*(1.+uWind*3.),1.).xzy,.92));
       diffuseColor.rgb=c; }`,
     rough: 'roughnessFactor=mix(.97,.42,gWet); roughnessFactor=mix(roughnessFactor,.12,gPud);',
     norm: 'normal=normalize((viewMatrix*vec4(gN,0.)).xyz);',
@@ -38,14 +42,17 @@ function groundMat() {
 }
 
 // The harbour's own level: the sea's shader on a disc, at a height of its own.
-export function makePenWater(P, R) { const g = new THREE.RingGeometry(0, R, 64, 14).rotateX(-1.5708), w = makeWater(), m = w.material; m.defines = { PEN: 1 }; m.vertexShader = 'varying vec3 vWP; varying float vB;' + GLSL + 'void main(){ vec3 p=(modelMatrix*vec4(position,1.)).xyz; vB=hAt(p.xz); p.y=uPen.w+(sin(p.x*.5+uT*.8)+sin(p.z*.6-uT*.9))*.018; vWP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }'; w.geometry.dispose(); w.geometry = g; w.frustumCulled = true; return w; }
+export function makePenWater(P, R) { const g = new THREE.RingGeometry(0, R, 64, 14).rotateX(-1.5708), w = makeWater(), m = w.material; m.defines = { PEN: 1 }; m.vertexShader = 'varying vec3 vWP; varying float vB, vS;' + GLSL + 'void main(){ vS=0.; vec3 p=(modelMatrix*vec4(position,1.)).xyz; vB=hAt(p.xz); p.y=uPen.w+(sin(p.x*.5+uT*.8)+sin(p.z*.6-uT*.9))*.018; vWP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }'; w.geometry.dispose(); w.geometry = g; w.frustumCulled = true; return w; }
 export function makeWater() {
   const R = 100, S = 96, pos = [0, 0, 0], idx = []; for (let i = 1; i <= R; i++) { const r = .8 * i + Math.pow(i / R, 4) * 900; for (let j = 0; j < S; j++) { const a = j / S * 6.28318; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); } }
   const id = (i, j) => i === 0 ? 0 : 1 + (i - 1) * S + (j % S); for (let j = 0; j < S; j++) { idx.push(0, id(1, j + 1), id(1, j)); for (let i = 1; i < R; i++) idx.push(id(i, j), id(i, j + 1), id(i + 1, j), id(i + 1, j), id(i, j + 1), id(i + 1, j + 1)); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  const m = new THREE.ShaderMaterial({ uniforms: { ...U, uPts: { value: new THREE.Vector4(0, 0, 0, 0) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec3 vWP; varying float vB;' + GLSL + `
-    void main(){ vec3 p=(modelMatrix*vec4(position,1.)).xyz; float bed=max(abs(p.x),abs(p.z))<378.?hAt(p.xz):-18.; vB=bed; float d=clamp((uSea-bed)*.22,0.,1.); float w=(.10+.34*uWind)*d; p.y=uSea+w*(sin(p.x*.16+uT*.9)*.5+sin(p.z*.21-uT*1.1+p.x*.05)*.5+sin((p.x+p.z)*.41+uT*1.9)*.18)+uSwl.y*exp(-pow((p.z-uSwl.x)/(p.z<uSwl.x?4.5:9.),2.))*d*(1.-smoothstep(40.,90.,abs(p.x-uSwl.z))); vWP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
-    fragmentShader: 'varying vec3 vWP; varying float vB;' + GLSL + `uniform vec4 uPts;
+  const m = new THREE.ShaderMaterial({ uniforms: { ...U, uPts: { value: new THREE.Vector4(0, 0, 0, 0) } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec3 vWP; varying float vB, vS;' + GLSL + `
+    void main(){ vec3 p=(modelMatrix*vec4(position,1.)).xyz; float bed=max(abs(p.x),abs(p.z))<378.?hAt(p.xz):-18.; vB=bed; float d=clamp((uSea-bed)*.22,0.,1.); float w=(.10+.34*uWind)*d; p.y=uSea+w*(sin(p.x*.16+uT*.9)*.5+sin(p.z*.21-uT*1.1+p.x*.05)*.5+sin((p.x+p.z)*.41+uT*1.9)*.18)+uSwl.y*exp(-pow((p.z-uSwl.x)/(p.z<uSwl.x?4.5:9.),2.))*d*(1.-smoothstep(40.,90.,abs(p.x-uSwl.z))); 
+      { // waves running up the sand: a breath when the sea is still or leaving, long white surges when it is coming in
+        vS=0.; float e0=uSea-bed; if(e0>-.6&&e0<3.2){ float sl=length(vec2(hAt(p.xz+vec2(3.,0.))-hAt(p.xz-vec2(3.,0.)),hAt(p.xz+vec2(0.,3.))-hAt(p.xz-vec2(0.,3.))))/6.; float ph=e0*2.3+uT*mix(.62,.95,uRise)+nz(p.xz*.006).r*9.; float w_=pow(.5+.5*sin(ph),mix(2.,3.5,uRise)); vS=w_*smoothstep(3.2,.5,e0)*smoothstep(-.6,-.05,e0); p.y+=vS*(.045+.27*uRise)*mix(.25,1.,smoothstep(.008,.05,sl)); } }
+      vWP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`,
+    fragmentShader: 'varying vec3 vWP; varying float vB, vS;' + GLSL + `uniform vec4 uPts;
     void main(){ vec3 p=vWP; float bed=max(abs(p.x),abs(p.z))<378.?hAt(p.xz):-18.; float dep=p.y-bed; if(dep<-.02) discard;
 #ifndef PEN
  if(uPen.w>uSea&&distance(p.xz,uPen.xy)<uPen.z) discard;
@@ -62,11 +69,11 @@ export function makeWater() {
 #endif
  a=mix(a,1.,smoothstep(90.,300.,ds)*.6);
       c=mix(c,sky,fr); a=max(a,fr); vec3 hv=normalize(-v+uSunDir); float gl=pow(max(dot(N,hv),0.),380.)*3.4+pow(max(dot(N,hv),0.),60.)*.10; c+=uSunCol*gl*uDay; vec3 hm=normalize(-v+uMoonDir); c+=uMoonCol*(pow(max(dot(N,hm),0.),170.)*1.5+pow(max(dot(N,hm),0.),26.)*.06)*(1.-uDay)*(1.-uCloud*.6);
-      float fn=nz(q*.12+uT*.012).g*.6+nz(q*.37-uT*.02).b*.4; float sw=sin(dep*5.5-uT*1.25+nz(q*.03).r*7.)*.5+.5; float foam=smoothstep(.55,.0,dep)*smoothstep(.44,.66,fn+.18)+smoothstep(1.7,.25,dep)*pow(sw,6.)*smoothstep(.48,.66,fn)*.7; /* surf needs a slope: level pans stay clear */ if(dep<1.8){ float sl=length(vec2(hAt(q+vec2(2.,0.))-bed,hAt(q+vec2(0.,2.))-bed))*.5; foam*=mix(.10,1.,smoothstep(.025,.09,sl)); } foam+=smoothstep(.66,.80,nz(q*.018+uT*.005).r*.55+nz(q*.07-uT*.011).g*.5)*uWind*.75*smoothstep(1.,4.,dep); foam=clamp(foam,0.,1.);
+      float fn=nz(q*.12+uT*.012).g*.6+nz(q*.37-uT*.02).b*.4; float sw=sin(dep*5.5-uT*1.25+nz(q*.03).r*7.)*.5+.5; float foam=smoothstep(.55,.0,dep)*smoothstep(.44,.66,fn+.18)+smoothstep(1.7,.25,dep)*pow(sw,6.)*smoothstep(.48,.66,fn)*.7; /* surf needs a slope: level pans stay clear */ if(dep<1.8){ float sl=length(vec2(hAt(q+vec2(2.,0.))-bed,hAt(q+vec2(0.,2.))-bed))*.5; foam*=mix(.10,1.,smoothstep(.025,.09,sl)); } foam+=smoothstep(.66,.80,nz(q*.018+uT*.005).r*.55+nz(q*.07-uT*.011).g*.5)*uWind*.75*smoothstep(1.,4.,dep); foam+=smoothstep(.35,.95,vS)*smoothstep(.36,.60,fn+.10*uRise)*(.25+.75*uRise); foam=clamp(foam,0.,1.);
 #ifdef PEN
  foam*=.12;
 #endif
- vec3 fc=(uHor*.55+uSunCol*.32+.05); { float cr=uSwl.y*exp(-pow((q.y-uSwl.x+1.)/1.6,2.))*(1.-smoothstep(30.,70.,abs(q.x-uSwl.z)))*smoothstep(.30,.62,fn); foam=clamp(foam+cr*.8,0.,1.); } c=mix(c,fc,foam*.85); { float pd=distance(q,uPl.xz); float st=smoothstep(3.4,.6,pd)*step(uPl.y-uSea,2.2)*(.35+.65*sin(pd*7.-uT*6.)*sin(pd*7.-uT*6.)); float sp=smoothstep(.70,.80,nz(q*.55+uT*.03).r*.6+nz(q*1.3-uT*.05).g*.4)*smoothstep(3.,.3,dep); c+=vec3(.03,.42,.50)*uBio*(foam*.85+st*smoothstep(.40,.75,fn)*.45+sp*.5)*exp(-ds*.012); } a=max(a*smoothstep(-.02,.10,dep),foam*.85);
+ vec3 fc=(uHor*.55+uSunCol*.32+.05); { float cr=uSwl.y*exp(-pow((q.y-uSwl.x+1.)/1.6,2.))*(1.-smoothstep(30.,70.,abs(q.x-uSwl.z)))*smoothstep(.30,.62,fn); foam=clamp(foam+cr*.8,0.,1.); } c=mix(c,fc,foam*.85); { float pd=distance(q,uPl.xz); float st=smoothstep(3.4,.6,pd)*step(uPl.y-uSea,2.2)*(.35+.65*sin(pd*7.-uT*6.)*sin(pd*7.-uT*6.)); float sp=smoothstep(.70,.80,nz(q*.55+uT*.03).r*.6+nz(q*1.3-uT*.05).g*.4)*smoothstep(3.,.3,dep); c+=vec3(.03,.42,.50)*uBio*(foam*.85+st*smoothstep(.40,.75,fn)*.45+sp*.5)*exp(-ds*.012); } a=max(a*smoothstep(-.02,.10,dep),foam*.85); a*=smoothstep(0.,.05,vWP.y-bed-(1.-fn)*.07);
       if(uRain>.05){ vec2 rc=fract(q*1.1+floor(uT*3.)*.37)-.5; float rr=length(rc)-fract(uT*3.)*.4; c+=fc*smoothstep(.05,.0,abs(rr))*.35*uRain*(1.-fract(uT*3.))*(1.-smoothstep(8.,30.,ds)); }
       float f=1.-exp(-pow(ds*uFog,1.35)); vec3 fd=v; fd.y=.015; c=mix(c,skyCol(normalize(fd)),f); gl_FragColor=vec4(c,mix(a,1.,f)); }` });
   const w = new THREE.Mesh(g, m); w.frustumCulled = false; w.renderOrder = 5; return w;
