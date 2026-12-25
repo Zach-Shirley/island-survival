@@ -47,6 +47,8 @@ Until then, each low tide goes out farther than the last: first kelp flats, then
 | Z | Sit and watch the sea: pick how long, and see what it costs first |
 | P or Esc | Pause, controls, settings |
 
+The game fills the screen when you play and holds the mouse while it runs. If anything takes the mouse away, or you switch to another window, it stops until you click. Turn full screen off in Settings, or with the button on the title and pause screens.
+
 On a touch screen, drag on the left to walk, drag on the right to look, and use the buttons. A mouse and keyboard is better.
 
 A first game is meant to take one to two hours, more if you go after every bell and both optional places.
@@ -66,6 +68,7 @@ To run the checks: `npm install`, then:
 ```
 npm test            # scripted players finish whole games, nobody gets trapped, and old saves still work
 npm run test:page   # real keys, clicks and touch in a real browser
+npm run test:mouse  # holding the mouse, switching away, and full screen in and out
 npm run test:full   # one whole game in the browser with every extra, then the voyage
 ```
 
@@ -114,6 +117,7 @@ The browser check expects Playwright's Chromium on Windows.
 - Frame rate in real play at the Auto picture setting, on integrated Intel graphics while the computer was busy (23 December): 40 to 53 frames a second on average in a 1280x720 window and 40 to 48 at 1920x1080, drawn at about 1200x680 in both. The slowest frame in twenty was usually 24 to 38 a second. The version before, measured in turn, was level on average and slower in its worst moments. At the fixed High setting the richer places cost more: about 13% longer a frame on average, and up to half as long again in the coral. A repeat on 24 December was thrown out because the computer was too busy for the numbers to mean anything.
 - No hitch when you first walk into a place. The graphics programs are all built before play, apart from two small ones at the Held Harbour (about 40 ms). `tests/hitch.mjs` counts them, which holds even on a busy computer.
 - Loading is slower than in the version before: about 6.4 seconds until you can play, against 3.7. That is the middle of six loads each, taking turns, with the computer 70 to 85% busy.
+- Holding the mouse and full screen, in a real browser (`tests/mouse.mjs`): the mouse refused, lost, or refused for a moment after Escape; switching away; and full screen in and out from the button, the setting and the browser. The game never ran without the mouse. Escape and switching away were imitated, not done on a real desktop with two monitors.
 - A save made on the live site with the version before opened on day 6 with everything in place, at 1280x720, 1024x600 and 375x812 (`tests/carry.mjs`).
 
 **Not tested:** a real phone, Safari or Firefox, an unloaded computer, the sound by ear, and how hard or how long it feels to a person. Scripted players are faster and more patient than people, so the one-to-two-hour figure is an estimate.

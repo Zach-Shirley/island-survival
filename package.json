@@ -7,6 +7,7 @@
     "start": "node tools/serve.mjs 5173",
     "test": "node tests/runs.mjs careful,average,careless 1-3 castaway 19 && node tests/traps.mjs 1 150 && node tests/reach.mjs && node tests/harbour.mjs && node tests/saves.mjs && node tests/nights.mjs",
     "test:page": "node tests/e2e.mjs",
+    "test:mouse": "node tests/mouse.mjs",
     "test:full": "node tests/full.mjs 2"
   },
   "devDependencies": {
