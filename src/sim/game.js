@@ -76,9 +76,10 @@ export class Game {
   }
 
   // --- inventory -----------------------------------------------------------
-  give(id, n, quiet) {
+  /** over: may go past the weight limit. */
+  give(id, n, quiet, over) {
     if (n <= 0) return 0; const it = ITEMS[id]; let k = n;
-    if (!it.key) k = Math.max(0, Math.min(n, Math.floor((this.cap - this.load) / it.w + 1e-6)));
+    if (!it.key && !over) k = Math.max(0, Math.min(n, Math.floor((this.cap - this.load) / it.w + 1e-6)));
     if (k > 0) { this.s.inv[id] = this.count(id) + k; if (!this.s.seen[id]) { this.s.seen[id] = 1; this.ev('seen', { id }); } if (!quiet) this.ev('got', { id, n: k }); }
     return k;
   }
@@ -89,12 +90,14 @@ export class Game {
   owned(id) { return ITEMS[id]?.tool && (this.has(id) || (id === 'flask' && this.has('jar')) || (id === 'spear' && this.has('harpoon')) || (id === 'axe' && this.has('ironaxe'))); }
   craftCheck(id) { const R = RECIPES[id], p = this.s.p; if (this.owned(id)) return 'You have this'; if (!this.canPay(R.cost)) return 'Missing materials'; if (R.fire && !this.fireNear(p.x, p.z, 4.5)) return 'Stand by a lit fire'; return ''; }
   craft(id) {
-    if (this.craftCheck(id)) return false; const R = RECIPES[id]; this.pay(R.cost); this.give(id, R.gives || 1, true); this.ev('craft', { id });
+    if (this.craftCheck(id)) return false; const R = RECIPES[id]; this.pay(R.cost); this.give(id, R.gives || 1, true, true); this.ev('craft', { id });
     if (id === 'jar') { this.take('flask', this.count('flask')); } if (id === 'ironaxe') this.take('axe', this.count('axe')); if (id === 'harpoon') this.take('spear', this.count('spear'));
     if (id === 'spear' || id === 'harpoon' || id === 'axe' || id === 'ironaxe') if (!this.s.held || !this.has(this.s.held)) this.s.held = id;
     return true;
   }
   drop(id, n = 1) { if (ITEMS[id].key || !this.has(id, n)) return false; this.take(id, n); let q = this.s.packs.find(k => hyp(k.x - this.s.p.x, k.z - this.s.p.z) < 2.5); if (!q) { q = { x: this.s.p.x, z: this.s.p.z, items: {} }; this.s.packs.push(q); this.trimPacks(); } q.items[id] = (q.items[id] || 0) + n; return true; }
+  /** What is too heavy to carry goes on the ground, or stays in hand when a new pack would push out the oldest. */
+  giveOrDrop(id, n) { const k = n - this.give(id, n), p = this.s.p; if (k <= 0) return; this.give(id, k, true, true); if (this.s.packs.length < 6 || this.s.packs.some(q => hyp(q.x - p.x, q.z - p.z) < 2.5)) this.drop(id, k); }
   trimPacks() { while (this.s.packs.length > 6) this.s.packs.shift(); }
   hold_(id) { if (id && !this.has(id)) return; if (id === 'torch' && this.s.torch <= 0) { this.s.torch = 240; } this.s.held = this.s.held === id ? '' : id; this.ev('hold', { id: this.s.held }); }
   bestWeapon() { return ['harpoon', 'spear', 'ironaxe', 'axe'].find(i => this.has(i)) || ''; }
@@ -105,7 +108,7 @@ export class Game {
     this.take(id); this.ev('eat', { id }); return true;
   }
   sip() { const p = this.s.p; if (this.s.sips <= 0) { this.say(this.sipMax ? 'Your flask is empty. Fill it at the Basin or a rain catcher.' : 'You have nothing to carry water in.'); return false; } if (p.water > 95) return false; this.s.sips--; p.water = Math.min(100, p.water + 24); this.ev('drink'); return true; }
-  cookAll(n = 99) { const p = this.s.p; if (!this.fireNear(p.x, p.z, 4.5)) return 0; const k = Math.min(n, this.count('raw')); if (!k) return 0; this.take('raw', k); this.give('cooked', k); this.s.stats.cooked += k; this.ev('cook', { n: k }); return k; }
+  cookAll(n = 99) { const p = this.s.p; if (!this.fireNear(p.x, p.z, 4.5)) return 0; const k = Math.min(n, this.count('raw')); if (!k) return 0; this.take('raw', k); this.give('cooked', k, false, true); this.s.stats.cooked += k; this.ev('cook', { n: k }); return k; }
   feed(fire, id = 'wood') { if (!this.has(id) || fire.fuel > 13) return false; this.take(id); fire.fuel = Math.min(15, Math.max(0, fire.fuel) + (id === 'timber' ? 3.5 : 1.6)); this.ev('feed'); return true; }
 
   // --- building ------------------------------------------------------------
@@ -122,7 +125,7 @@ export class Game {
     const q = { id: this.s.sid++, kind, x, z, y: heightAt(x, z), yaw }; if (kind === 'fire') q.fuel = 5; if (kind === 'catcher') q.water = 1; if (kind === 'rack') { q.raw = 0; q.done = 0; q.prog = 0; } if (kind === 'trap') { q.soak = 0; } if (kind === 'store') q.items = {}; if (kind === 'stakes') q.hp = 60;
     this.s.structs.push(q); this.ev('build', { kind, x, z }); if (kind === 'leanto' || kind === 'hut') this.s.bed = q.id; return q;
   }
-  demolish(id) { const i = this.s.structs.findIndex(q => q.id === id); if (i < 0) return; const q = this.s.structs[i]; if (q.kind === 'store' && Object.keys(q.items).length) { this.say('Empty it first.'); return; } this.s.structs.splice(i, 1); for (const [k, n] of Object.entries(STRUCTS[q.kind].cost)) this.give(k, Math.floor(n / 2)); if (q.kind === 'rack') { this.give('raw', q.raw); this.give('dried', q.done); } this.ev('demolish'); }
+  demolish(id) { const i = this.s.structs.findIndex(q => q.id === id); if (i < 0) return; const q = this.s.structs[i]; if (q.kind === 'store' && Object.keys(q.items).length) { this.say('Empty it first.'); return; } this.s.structs.splice(i, 1); for (const [k, n] of Object.entries(STRUCTS[q.kind].cost)) this.giveOrDrop(k, Math.floor(n / 2)); if (q.kind === 'rack') { this.giveOrDrop('raw', q.raw); this.giveOrDrop('dried', q.done); } this.ev('demolish'); }
   store(q, id, n) { if (n > 0) { n = Math.min(n, this.count(id)); if (n <= 0 || ITEMS[id].tool) return; this.take(id, n); q.items[id] = (q.items[id] || 0) + n; } else { n = Math.min(-n, q.items[id] || 0); let k = ITEMS[id].key ? n : Math.min(n, Math.floor((this.cap - this.load) / ITEMS[id].w + 1e-6)); if (k <= 0) { if (n) this.say('Too heavy to carry.', 'warn'); return; } this.give(id, k, true); q.items[id] -= k; if (!q.items[id]) delete q.items[id]; } this.ev('store'); }
 
   // --- what is in reach ----------------------------------------------------
